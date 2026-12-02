@@ -1,5 +1,5 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "build": "2026-12-02",
   "notes": [
     "Improved PWA update lifecycle",
