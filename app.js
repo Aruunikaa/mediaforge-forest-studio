@@ -401,44 +401,116 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
  for(const [name,items] of byDoc){let raw=await archive.file(name).async('string');if(raw.includes('MEDIAFORGE_FOOTNOTES_START'))throw Error(name+' already contains a MediaForge footnotes section. Start from the original EPUB.');const doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');if(doc.querySelector('parsererror'))throw Error('Cannot safely parse '+name);const ps=[...doc.getElementsByTagNameNS('*','p')],moved=[];for(const r of items){const p=ps[r.index-1];if(!p)throw Error('Selected paragraph no longer matches. Scan the book again.');moved.push(doc.importNode(p,true));p.parentNode.removeChild(p);}const body=doc.getElementsByTagNameNS('*','body')[0];if(!body)throw Error('Missing body in '+name);const ns=body.namespaceURI||'http://www.w3.org/1999/xhtml',div=doc.createElementNS(ns,'div');div.setAttribute('class','mf-footnotes');const h=doc.createElementNS(ns,'h2');h.textContent='Catatan Kaki';div.appendChild(h);moved.forEach(p=>div.appendChild(p));body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_START '));body.appendChild(div);body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_END '));archive.file(name,'<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));}
  const mimeEntry=archive.file('mimetype');if(!mimeEntry)throw Error('EPUB is missing the required mimetype entry.');const mimeText=await mimeEntry.async('string');const outputZip=new JSZip();outputZip.file('mimetype',mimeText,{compression:'STORE',createFolders:false});for(const name of Object.keys(archive.files)){if(name==='mimetype'||archive.files[name].dir)continue;const data=await archive.file(name).async('uint8array');outputZip.file(name,data,{createFolders:false,compression:'DEFLATE'});}const blob=await outputZip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});download(blob,$('#book').files[0].name.replace(/\.epub$/i,'')+'_footnotes.epub');$('#fnresult').textContent=`Exported ${selected.length} footnote(s) into a new EPUB. Original file unchanged.`;toast('New EPUB exported.');}catch(e){toast('Export failed: '+e.message);console.error(e)}};
 };
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(e=>console.warn('SW',e)));
+
 let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#install').hidden=false;});$('#install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#install').hidden=true;};
 
-// PWA update lifecycle: an installed app never applies a waiting update mid-operation.
+// PWA update lifecycle: one registration owner, prompt activation, then reload reliably.
+let swRegistration=null;
 let waitingWorker=null;
+let reloadStarted=false;
 const updateButton=document.querySelector('#update');
-function announceUpdate(worker){
-  waitingWorker=worker;
-  if(updateButton){updateButton.hidden=false;updateButton.textContent='Update ready · Reload';}
+
+function reloadAfterActivation(){
+  if(reloadStarted)return;
+  reloadStarted=true;
+  window.__mfUpdateReloading=true;
+  window.location.reload();
 }
+
+function announceUpdate(worker){
+  if(!worker)return;
+  waitingWorker=worker;
+  if(updateButton){
+    updateButton.hidden=false;
+    updateButton.textContent='Update ready · Reload';
+    updateButton.disabled=false;
+  }
+}
+
+async function checkForAppUpdate(){
+  if(!swRegistration || !navigator.onLine)return;
+  try{ await swRegistration.update(); }catch(e){ console.warn('Update check failed',e); }
+  if(swRegistration.waiting && navigator.serviceWorker.controller){
+    announceUpdate(swRegistration.waiting);
+  }
+}
+
 if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('controllerchange',reloadAfterActivation);
+
   window.addEventListener('load',async()=>{
     try{
-      const registration=await navigator.serviceWorker.register('./service-worker.js');
-      if(registration.waiting && navigator.serviceWorker.controller) announceUpdate(registration.waiting);
-      registration.addEventListener('updatefound',()=>{
-        const installing=registration.installing;
+      swRegistration=await navigator.serviceWorker.register('./service-worker.js');
+      if(swRegistration.waiting && navigator.serviceWorker.controller){
+        announceUpdate(swRegistration.waiting);
+      }
+
+      swRegistration.addEventListener('updatefound',()=>{
+        const installing=swRegistration.installing;
         if(!installing)return;
         installing.addEventListener('statechange',()=>{
-          if(installing.state==='installed' && navigator.serviceWorker.controller) announceUpdate(installing);
+          if(installing.state==='installed' && navigator.serviceWorker.controller){
+            announceUpdate(swRegistration.waiting || installing);
+          }
         });
       });
-      // Check for new app shell when online; never send user documents.
-      if(navigator.onLine) registration.update().catch(()=>{});
-      setInterval(()=>{if(navigator.onLine)registration.update().catch(()=>{});},30*60*1000);
+
+      // Check immediately, when the app becomes visible, and periodically.
+      await checkForAppUpdate();
+      window.addEventListener('focus',checkForAppUpdate);
+      document.addEventListener('visibilitychange',()=>{
+        if(document.visibilityState==='visible')checkForAppUpdate();
+      });
+      window.addEventListener('online',checkForAppUpdate);
+      setInterval(checkForAppUpdate,5*60*1000);
     }catch(e){console.warn('PWA registration failed',e);}
   });
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    if(window.__mfUpdateReloading)return;
-    window.__mfUpdateReloading=true;
-    window.location.reload();
-  });
 }
-if(updateButton) updateButton.addEventListener('click',()=>{
-  if(!waitingWorker)return;
-  // Let controllerchange perform the reload. Setting the guard here would
-  // make controllerchange return early and leave the old page visible.
-  waitingWorker.postMessage('SKIP_WAITING');
+
+if(updateButton) updateButton.addEventListener('click',async()=>{
+  if(updateButton.disabled)return;
+  updateButton.disabled=true;
+  updateButton.textContent='Applying update…';
+
+  try{
+    if(!swRegistration){
+      swRegistration=await navigator.serviceWorker.getRegistration('./');
+    }
+    // Always use the registration's current waiting worker, not a stale reference.
+    const worker=(swRegistration && swRegistration.waiting) || waitingWorker;
+    if(!worker){
+      if(swRegistration)await checkForAppUpdate();
+      const retry=swRegistration && swRegistration.waiting;
+      if(!retry){
+        updateButton.disabled=false;
+        updateButton.textContent='Check update again';
+        return;
+      }
+      waitingWorker=retry;
+    }
+
+    const target=(swRegistration && swRegistration.waiting) || waitingWorker;
+    if(!target)throw new Error('The new version is not waiting yet.');
+
+    // Reload when the worker reports activation OR when it takes control.
+    target.addEventListener('statechange',()=>{
+      if(target.state==='activated')reloadAfterActivation();
+    });
+    target.postMessage('SKIP_WAITING');
+
+    // Fallback for installed-app shells where controllerchange may be delayed.
+    const activationCheck=()=>{
+      if(target.state==='activated')reloadAfterActivation();
+      else if(!reloadStarted){
+        setTimeout(activationCheck,250);
+      }
+    };
+    setTimeout(activationCheck,250);
+  }catch(e){
+    console.error('Could not apply update',e);
+    updateButton.disabled=false;
+    updateButton.textContent='Update ready · Retry';
+  }
 });
 go('home');
 })();
