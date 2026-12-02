@@ -56,3 +56,8 @@ Current release: v0.7.1
 ## Project
 
 MediaForge Toolkit · Forest Studio
+
+
+## v0.8.0 - TOC Manager
+
+Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX when present. It can inspect, edit, reorder, add/remove entries, generate entries from H1-H3 headings, and export a new EPUB while preserving the original file. Validate output with EPUBCheck and test links in an e-reader before production use.
