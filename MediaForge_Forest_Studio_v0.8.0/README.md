@@ -1,0 +1,63 @@
+# MediaForge Toolkit · Forest Studio
+
+**Private Tools for EPUB Production**
+
+MediaForge adalah toolkit berbasis web untuk membantu pekerjaan pengolahan EPUB dan gambar dengan pemrosesan lokal di perangkat pengguna.
+
+## Fitur
+
+- **Smart Regex:** Membuat dan menguji pola Regex untuk HTML.
+- **Poetry Line Restorer:** Membantu menyelaraskan baris puisi dari PDF ke EPUB.
+- **CMYK to RGB:** Mengolah gambar untuk kebutuhan tampilan layar.
+- **Image Rotator:** Memutar gambar secara lokal.
+- **Footnote Manager:** Memindai dan mengelola kandidat footnote EPUB.
+
+## Cara Menggunakan
+
+1. Buka alamat aplikasi MediaForge.
+2. Tunggu aplikasi selesai dimuat.
+3. Pilih fitur yang ingin digunakan.
+4. Masukkan file atau konten sesuai kebutuhan fitur.
+5. Jalankan proses dan periksa hasilnya.
+6. Simpan hasil melalui tombol ekspor atau unduh.
+
+## Instalasi
+
+MediaForge dapat dipasang sebagai aplikasi melalui browser yang mendukung PWA.
+
+1. Buka aplikasi menggunakan Chrome atau browser yang kompatibel.
+2. Pilih menu Install App.
+3. Ikuti instruksi instalasi.
+4. Jalankan MediaForge dari perangkat.
+
+## Offline Mode
+
+Setelah aplikasi berhasil dimuat dan asetnya tersimpan di cache, MediaForge dapat digunakan secara offline untuk fitur yang tidak membutuhkan koneksi internet.
+
+Koneksi internet diperlukan untuk memperoleh pembaruan aplikasi.
+
+## Privasi
+
+- Dokumen diproses di perangkat pengguna.
+- Tidak ada pemrosesan dokumen menggunakan AI.
+- File EPUB dan PDF tidak diunggah ke server untuk diproses.
+- Aset aplikasi disediakan melalui hosting.
+
+## Pembaruan
+
+MediaForge menggunakan mekanisme Service Worker untuk mendeteksi pembaruan aplikasi.
+
+Jika pembaruan tersedia, tombol **Update ready · Reload** akan muncul. Klik tombol tersebut untuk menggunakan versi terbaru.
+
+## Versi
+
+Current release: v0.7.1
+
+## Project
+
+MediaForge Toolkit · Forest Studio
+
+
+## v0.8.0 - TOC Manager
+
+Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX when present. It can inspect, edit, reorder, add/remove entries, generate entries from H1-H3 headings, and export a new EPUB while preserving the original file. Validate output with EPUBCheck and test links in an e-reader before production use.
