@@ -1,0 +1,407 @@
+(() => {
+'use strict';
+const $=s=>document.querySelector(s), content=$('#content');
+const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.']};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)};
+function go(id){document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('#heading').textContent=titles[id][0];$('#lede').textContent=titles[id][1];render[id]();}
+document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+const render={};
+render.home=()=>{content.innerHTML=`<div class="hero"><h2>Make the work flow.</h2><p>MediaForge is moving to a local-first web app. Your documents stay on your device. No AI processing and no document uploads.</p></div><div class="grid">
+${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['rotate','↻','Image Rotator','Rotate image batches'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
+// Smart Regex: local port of the desktop HTML pattern analyzer.
+function splitRegexSamples(source){
+ const lines=source.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(lines.length>=2 && lines.every(line=>line.includes('<')&&line.includes('>')&&(/<\/[A-Za-z][^>]*>\s*$/.test(line)||/\/\s*>\s*$/.test(line))))return lines;
+ const value=source.trim();return value?[value]:[];
+}
+const RX_TOKEN_RE=/<!--[\s\S]*?-->|<![^>]*>|<[^>]+>|[^<]+/g;
+const RX_TAG_NAME_RE=/<\s*(\/?)\s*([A-Za-z][\w:.-]*)/;
+function rxTokens(fragment){return (fragment.match(RX_TOKEN_RE)||[]).filter(t=>t.trim());}
+function rxIsTag(token){return token.startsWith('<');}
+function rxSignature(token){
+ if(!rxIsTag(token))return '#text';
+ if(token.startsWith('<!--'))return '#comment';
+ const m=token.match(RX_TAG_NAME_RE);return m?`${m[1]}${m[2].toLowerCase()}`:'#markup';
+}
+function rxEscapeLiteral(value){return value.split(/(\s+)/).filter(Boolean).map(x=>/^\s+$/.test(x)?'\\s+':x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('');}
+function rxCommonPrefix(values){
+ const limit=Math.min(...values.map(v=>v.length));let i=0;
+ while(i<limit&&values.every(v=>v[i]===values[0][i]))i++;
+ return values[0].slice(0,i);
+}
+function rxCommonSuffix(values,prefixLen){
+ const max=Math.min(...values.map(v=>v.length-prefixLen));let i=0;
+ while(i<max&&values.every(v=>v[v.length-i-1]===values[0][values[0].length-i-1]))i++;
+ return i?values[0].slice(values[0].length-i):'';
+}
+function rxVariableClass(middles,inTag){
+ const present=middles.filter(Boolean);if(!present.length)return '';
+ const quantifier=present.length===middles.length?'+':'*';
+ for(const [full,cls] of [[/^\d+$/,'\\d'],[/^[A-Za-z]+$/,'[A-Za-z]'],[/^[A-Za-z0-9_-]+$/,'[A-Za-z0-9_-]']]){
+  if(present.every(v=>full.test(v)))return cls+quantifier;
+ }
+ return (inTag?`[^<>"']`:'[^<]')+quantifier+'?';
+}
+function rxVariableRegex(values){
+ const first=values[0];if(values.every(v=>v===first))return rxEscapeLiteral(first);
+ const inTag=rxIsTag(first);
+ if(!inTag&&values.every(v=>/^\s*\d+\s*$/.test(v)))return '\\s*\\d+\\s*';
+ let prefix=rxCommonPrefix(values),suffix=rxCommonSuffix(values,prefix.length);
+ while(prefix&&/\d/.test(prefix.at(-1)))prefix=prefix.slice(0,-1);
+ while(suffix&&/\d/.test(suffix[0]))suffix=suffix.slice(1);
+ const middles=values.map(v=>v.slice(prefix.length,suffix? v.length-suffix.length:undefined));
+ return rxEscapeLiteral(prefix)+rxVariableClass(middles,inTag)+rxEscapeLiteral(suffix);
+}
+function rxSingleTokenPattern(token){
+ if(rxIsTag(token))return rxEscapeLiteral(token);
+ let out='',cursor=0;for(const m of token.matchAll(/\d+/g)){
+  out+=rxEscapeLiteral(token.slice(cursor,m.index))+'\\d+';cursor=m.index+m[0].length;
+ }
+ return out+rxEscapeLiteral(token.slice(cursor));
+}
+function rxJoin(parts,tokens){
+ let out=parts[0]||'';for(let i=1;i<parts.length;i++){if(rxIsTag(tokens[i-1])&&rxIsTag(tokens[i]))out+='\\s*';out+=parts[i];}return out;
+}
+function rxCategory(samples,aligned){
+ const joined=samples.join('\n').toLowerCase(),multi=samples.length>1&&aligned,warnings=[];
+ let category,confidence,note;
+ if(/page[-_ ]?(?:number|num|no|break)|pagenum|halaman/.test(joined)){category='Page number';confidence=multi?.88:.72;note='Class names, ids or text point to page-number markup.';}
+ else if(/footer|foot[-_ ]?er/.test(joined)){category='Footer';confidence=multi?.87:.70;note='Markers point to a footer element.';}
+ else if(/header|head[-_ ]?er/.test(joined)){category='Header';confidence=multi?.87:.70;note='Markers point to a header element.';}
+ else if(/calibre\d*/.test(joined)&&/>\s*\d+\s*</.test(joined)){category='Possible page number';confidence=multi?.80:.68;note="A Calibre class wraps a number. It may be a page number or content numbering.";warnings.push('Confirm the numbers are page numbers, not list numbering or part of the text.');}
+ else if(multi){category='Repeated HTML element';confidence=.91;note='The examples share one structure; differing parts are treated as variable.';}
+ else{category='HTML pattern';confidence=.62;note='Built from one pasted structure. Check its match scope before changing a document.';}
+ if(samples.length===1)warnings.push('Built from one example. Paste several variations so fixed and changing parts can be told apart.');
+ if(samples.length>1&&!aligned){warnings.push("The examples don't share one structure, so the first example was used as the base pattern.");confidence=Math.min(confidence,.52);}
+ return {category,confidence,note,warnings};
+}
+function generateSmartRegex(source){
+ const samples=splitRegexSamples(source);
+ const rows=samples.map(rxTokens).filter(row=>row.length);
+ if(!rows.length)throw Error('Paste at least one HTML fragment first.');
+ const first=rows[0],signature=first.map(rxSignature);
+ const aligned=rows.length>1&&rows.slice(1).every(row=>row.length===first.length&&row.every((t,i)=>rxSignature(t)===signature[i]));
+ const parts=aligned?first.map((_,i)=>rxVariableRegex(rows.map(row=>row[i]))):first.map(rxSingleTokenPattern);
+ const pattern=rxJoin(parts,first),meta=rxCategory(samples,aligned);
+ let compiled;try{compiled=new RegExp(pattern,'s');}catch(e){throw Error('Generated Regex is invalid: '+e.message);}
+ if(compiled.test(''))throw Error('Generated Regex can match empty text. Please inspect the pasted HTML.');
+ const matched=samples.filter(sample=>compiled.test(sample)).length;
+ if(!matched){meta.warnings.push("The generated pattern doesn't match the examples yet.");meta.confidence=Math.min(meta.confidence,.35);}
+ else if(matched<samples.length){meta.warnings.push('Not every example matches the generated pattern.');meta.confidence=Math.min(meta.confidence,.55);}
+ return {pattern,samples,matched,...meta};
+}
+render.regex=()=>{
+content.innerHTML=`<section class="panel"><h2>Smart Regex</h2><p class="hint">Paste one or more HTML fragments. The analyzer will infer a reusable Regex locally, then preview the replacement. Original source is never modified.</p>
+<label class="field"><span>HTML examples / Source HTML</span><textarea id="src" rows="8" placeholder="Paste repeated EPUB fragments here, ideally one example per line..."></textarea></label>
+<div class="row"><button class="btn primary" id="analyze">Analyze HTML & Generate Regex</button><button class="btn" id="clear">Clear</button><span class="hint" id="rxscore">Ready to analyze</span></div>
+<div class="grid"><label class="field"><span>Find Regex (auto-generated)</span><textarea id="find" rows="4" placeholder="Generated Regex appears here..."></textarea></label><label class="field"><span>Replace with</span><textarea id="replace" rows="4" placeholder="Leave empty to remove matches"></textarea></label></div>
+<p class="hint" id="rxnote">Category and analysis notes will appear here.</p>
+<div class="row"><label class="check"><input type="checkbox" id="global" checked> Global</label><label class="check"><input type="checkbox" id="case"> Case insensitive</label><button class="btn primary" id="run">Preview replacement</button><button class="btn" id="copy">Copy result</button></div>
+<p class="hint" id="rxmeta">Paste HTML and click Analyze HTML & Generate Regex.</p><pre class="result" id="rxout">Result will appear here.</pre></section>`;
+$('#analyze').onclick=()=>{
+ try{
+  const result=generateSmartRegex($('#src').value);
+  $('#find').value=result.pattern;$('#replace').value='';
+  $('#rxscore').textContent=`${Math.round(result.confidence*100)}% heuristic score · ${result.samples.length} sample(s) · ${result.category}`;
+  $('#rxnote').textContent=result.note+(result.warnings.length?' Warnings: '+result.warnings.join(' '):'');
+  $('#rxmeta').textContent=`Generated pattern matches ${result.matched}/${result.samples.length} pasted sample(s). Review it before replacement.`;
+  toast('Regex generated from HTML.');
+ }catch(e){$('#rxscore').textContent='Analysis failed';$('#rxnote').textContent=e.message;toast(e.message);}
+};
+$('#run').onclick=()=>{
+ try{
+  const pattern=$('#find').value.trim();if(!pattern)throw Error('Find Regex is empty. Analyze HTML first or enter a pattern.');
+  const flags=($('#global').checked?'g':'')+($('#case').checked?'i':'')+'s';
+  const re=new RegExp(pattern,flags),src=$('#src').value;
+  if(re.test(''))throw Error('Find Regex can match empty text and may touch every position. Make it more specific.');
+  re.lastIndex=0;let count=0;const output=src.replace(re,()=>{count++;return $('#replace').value;});
+  $('#rxout').textContent=output;$('#rxmeta').textContent=`${count} match(es) · Original source unchanged.`;
+ }catch(e){$('#rxmeta').textContent=e.message;toast('Regex error: '+e.message);}
+};
+$('#clear').onclick=()=>{for(const id of ['src','find','replace'])$('#'+id).value='';$('#rxout').textContent='Result will appear here.';$('#rxscore').textContent='Ready to analyze';$('#rxnote').textContent='Category and analysis notes will appear here.';$('#rxmeta').textContent='Paste HTML and click Analyze HTML & Generate Regex.';};
+$('#copy').onclick=()=>navigator.clipboard?.writeText($('#rxout').textContent).then(()=>toast('Result copied.')).catch(()=>toast('Clipboard unavailable.'));
+};
+async function imageTool(mode){
+content.innerHTML=`<section class="panel"><h2>${mode==='rotate'?'Image Rotator':'CMYK to RGB'}</h2>
+<p class="hint">Choose image files. Processing happens locally in your browser. Original files are never overwritten.</p>
+<div class="drop"><input class="file" type="file" id="imgs" accept="image/*" multiple><p class="hint">Multiple images supported. Unsupported or corrupt files will be reported individually.</p></div>
+${mode==='rotate'?`<label class="field"><span>Angle (degrees)</span><input class="input" id="angle" type="number" value="90" step="0.5"></label><label class="field"><span>Background for rotated corners</span><select id="fill" class="input"><option value="transparent">Transparent</option><option value="white">White</option><option value="black">Black</option></select></label>`:
+`<div class="warning"><b>Color conversion note:</b> the browser decodes supported CMYK images and applies its available color-profile handling, then the app writes an sRGB PNG. Embedded ICC profiles may be honored by the browser, but this is not a selectable ICC/CMYK proofing engine and results can vary by browser.</div><p class="hint">Output: PNG (sRGB canvas). Transparency is preserved where the browser decoder provides it. Original files and embedded source profiles are not modified.</p>`}
+<button class="btn primary" id="process">Generate preview</button>
+<div id="imgout" class="hint" style="margin-top:14px"></div>
+<div id="imgpreview" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px"></div></section>`;
+let outputUrls=[];
+const cleanup=()=>{outputUrls.forEach(u=>URL.revokeObjectURL(u));outputUrls=[];};
+const makePreviewCard=(file,blob,url,sourceUrl,w,h,outW,outH)=>{
+ const card=document.createElement('article');
+ card.style.cssText='border:1px solid var(--line,#dce4dc);border-radius:14px;padding:12px;background:var(--surface,#fff);min-width:0';
+ const title=document.createElement('strong');title.textContent=file.name;title.style.cssText='display:block;overflow-wrap:anywhere;margin-bottom:8px';
+ const pair=document.createElement('div');pair.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px';
+ const makeSide=(label,src,dim)=>{
+  const wrap=document.createElement('div');wrap.style.cssText='min-width:0';
+  const cap=document.createElement('div');cap.textContent=label;cap.style.cssText='font-size:12px;font-weight:700;margin-bottom:5px';
+  const img=document.createElement('img');img.src=src;img.alt=label+' preview';img.style.cssText='display:block;width:100%;height:180px;object-fit:contain;background: repeating-conic-gradient(#eee 0% 25%,#fff 0% 50%) 50%/16px 16px;border-radius:8px;border:1px solid #ddd';
+  const size=document.createElement('small');size.textContent=dim;size.style.cssText='display:block;font-size:11px;color:var(--muted,#667)';wrap.append(cap,img,size);return wrap;
+ };
+ pair.append(makeSide('Original',sourceUrl,`${w} × ${h} px`),makeSide('Result',url,`${outW} × ${outH} px`));
+ const actions=document.createElement('div');actions.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap';
+ const info=document.createElement('small');info.textContent=`PNG · ${(blob.size/1024).toFixed(1)} KB`;
+ const link=document.createElement('a');link.href=url;link.download=file.name.replace(/\.[^.]+$/,'')+(mode==='rotate'?'_rotated':'_rgb')+'.png';link.textContent='Download result';link.className='btn primary';link.style.cssText='text-decoration:none;display:inline-block';
+ actions.append(info,link);card.append(title,pair,actions);return card;
+};
+$('#imgs').addEventListener('change',()=>{cleanup();$('#imgpreview').replaceChildren();$('#imgout').textContent='Selected files changed. Generate a new preview.';});
+$('#process').onclick=async()=>{
+ const files=[...$('#imgs').files];if(!files.length)return toast('Choose images first.');
+ cleanup();const preview=$('#imgpreview');preview.replaceChildren();
+ const box=$('#imgout');box.textContent='Generating local previews…';
+ let done=0;const errors=[];
+ for(const f of files){
+  let bmp,sourceUrl;
+  try{
+   bmp=await createImageBitmap(f,{colorSpaceConversion:'default'});
+   sourceUrl=URL.createObjectURL(f);
+   let c=document.createElement('canvas'),x;
+   if(mode==='rotate'){
+    const angle=Number($('#angle').value);
+    if(!Number.isFinite(angle))throw Error('Invalid rotation angle');
+    const rad=angle*Math.PI/180;
+    c.width=Math.max(1,Math.ceil(Math.abs(bmp.width*Math.cos(rad))+Math.abs(bmp.height*Math.sin(rad))));
+    c.height=Math.max(1,Math.ceil(Math.abs(bmp.height*Math.cos(rad))+Math.abs(bmp.width*Math.sin(rad))));
+    x=c.getContext('2d',{alpha:true,colorSpace:'srgb'});
+    if(!x)throw Error('Browser cannot create a 2D canvas');
+    if($('#fill').value!=='transparent'){x.fillStyle=$('#fill').value;x.fillRect(0,0,c.width,c.height);}
+    x.translate(c.width/2,c.height/2);x.rotate(-rad);x.drawImage(bmp,-bmp.width/2,-bmp.height/2);
+   }else{
+    c.width=bmp.width;c.height=bmp.height;
+    x=c.getContext('2d',{alpha:true,colorSpace:'srgb',willReadFrequently:true});
+    if(!x)throw Error('Browser cannot create an sRGB canvas');
+    x.drawImage(bmp,0,0);
+    const pixels=x.getImageData(0,0,c.width,c.height,{colorSpace:'srgb'});
+    x.putImageData(pixels,0,0);
+   }
+   const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+   if(!blob)throw Error('PNG export failed');
+   const resultUrl=URL.createObjectURL(blob);outputUrls.push(resultUrl);
+   preview.append(makePreviewCard(f,blob,resultUrl,sourceUrl,bmp.width,bmp.height,c.width,c.height));
+   done++;
+  }catch(e){if(sourceUrl)URL.revokeObjectURL(sourceUrl);errors.push(`${f.name}: ${e.message||e}`);console.error(e);}
+  finally{if(bmp)bmp.close();}
+ }
+ box.textContent=`Preview ready: ${done}/${files.length} image(s). Check each result above, then use its Download result link.${errors.length?' Failed: '+errors.join(' | '):''}`;
+ if(errors.length)toast(`Preview generated for ${done}; ${errors.length} failed.`);
+ else toast(`Preview ready for ${done} image(s).`);
+};
+}
+render.cmyk=()=>imageTool('cmyk');render.rotate=()=>imageTool('rotate');
+render.poetry=()=>{
+content.innerHTML=`<section class="panel"><h2>Restore poem line breaks</h2><p class="hint">Pair the original PDF with its converted EPUB. PDF extraction and EPUB editing run locally in this browser. The source files are never uploaded or overwritten.</p>
+<label class="field"><span>Original PDF</span><input class="input" type="file" id="pdf" accept=".pdf,application/pdf"></label>
+<label class="field"><span>Converted EPUB</span><input class="input" type="file" id="epub" accept=".epub,application/epub+zip"></label>
+<label class="field"><span>Paragraph class filter (required)</span><input class="input" id="classes" placeholder="calibre5, calibre23, calibre25"><small class="hint">Wajib diisi. Pisahkan beberapa class dengan koma atau spasi. Hanya paragraf dengan salah satu class ini yang akan diproses.</small></label>
+<div class="row"><button class="btn" id="analyzePoetry">Analyze alignment</button><button class="btn primary" id="restorePoetry" disabled>Create corrected EPUB</button></div>
+<div id="poetryStats" class="hint" style="margin-top:12px"></div><div id="poetrySamples"></div><p class="hint" id="poetryStatus"></p></section>`;
+let report=null;
+const localName=e=>(e.localName||e.nodeName.split(':').pop()).toLowerCase();
+const normMap=text=>{let chars='',offsets=[];for(let i=0;i<text.length;i++){const c=text[i];if(/[a-z0-9]/i.test(c)){chars+=c.toLocaleLowerCase();offsets.push(i);}}return {norm:chars,offsets};};
+const parseClasses=value=>[...new Set(value.split(/[;,\s]+/).map(x=>x.trim().replace(/^\./,'')).filter(Boolean))];
+const classMatch=(el,wanted)=>!wanted.length||((el.getAttribute('class')||'').split(/\s+/).some(c=>wanted.includes(c)));
+async function loadPdfLines(file){
+ const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
+ pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
+ const data=await file.arrayBuffer();
+ const loadingTask=pdfjs.getDocument({data:new Uint8Array(data)});
+ const pdf=await loadingTask.promise;
+ let lines=[];
+ for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+   const page=await pdf.getPage(pageNo),tc=await page.getTextContent();
+   let line='';
+   for(const item of tc.items){
+     if(!('str' in item))continue;
+     line+=item.str||'';
+     if(item.hasEOL){if(line.trim())lines.push(line.trim());line='';}
+   }
+   if(line.trim())lines.push(line.trim());
+ }
+ if(!lines.length)throw Error('PDF tidak mengandung teks yang bisa diekstrak. Jika PDF berupa hasil scan gambar, OCR diperlukan dan belum tersedia.');
+ let raw='',rawBreaks=[];
+ for(const line of lines){if(raw)raw+=' ';raw+=line;rawBreaks.push(raw.length);}
+ const mapped=normMap(raw),breaks=[];
+ for(const rawPos of rawBreaks.slice(0,-1)){
+   let j=rawPos;while(j<raw.length&&!/[a-z0-9]/i.test(raw[j]))j++;
+   if(j<raw.length){let lo=0,hi=mapped.offsets.length;while(lo<hi){const mid=(lo+hi)>>1;if(mapped.offsets[mid]<j)lo=mid+1;else hi=mid;}breaks.push(lo);}
+ }
+ await loadingTask.destroy();
+ return {norm:mapped.norm,breaks};
+}
+function textNodes(el){
+ const nodes=[];let offset=0;
+ const add=(node,kind)=>{const value=node[kind]||'';if(value){nodes.push({node,kind,start:offset,value});offset+=value.length;}};
+ const walk=node=>{add(node,'text');for(const child of node.childNodes){if(child.nodeType===1)walk(child);add(child,'tail');}};
+ // DOM does not have lxml-style tail; record text nodes in document order instead.
+ const walkDom=node=>{for(const child of node.childNodes){if(child.nodeType===3){const value=child.nodeValue||'';if(value){nodes.push({node:child,kind:'data',start:offset,value});offset+=value.length;}}else if(child.nodeType===1)walkDom(child);}};
+ walkDom(el);return {text:nodes.map(n=>n.value).join(''),nodes};
+}
+function insertBreaks(el,positions){
+ for(const pos of [...new Set(positions)].sort((a,b)=>b-a)){
+   const {nodes}=textNodes(el);
+   const entry=[...nodes].reverse().find(n=>n.start<=pos&&pos<=n.start+n.value.length);
+   if(!entry)continue;
+   const cut=pos-entry.start,value=entry.node.nodeValue||'';
+   if(cut<=0||cut>=value.length)continue;
+   const left=value.slice(0,cut),right=value.slice(cut);
+   entry.node.nodeValue=left;
+   const br=el.ownerDocument.createElementNS(el.namespaceURI||'http://www.w3.org/1999/xhtml','br');
+   const tail=el.ownerDocument.createTextNode(right);
+   entry.node.parentNode.insertBefore(br,entry.node.nextSibling);
+   br.parentNode.insertBefore(tail,br.nextSibling);
+ }
+}
+async function analyze(){
+ const pdfFile=$('#pdf').files[0],epubFile=$('#epub').files[0],wanted=parseClasses($('#classes').value);
+ if(!pdfFile||!epubFile)throw Error('Pilih PDF dan EPUB terlebih dahulu.');
+ if(!wanted.length)throw Error('Isi minimal satu class paragraf, misalnya calibre5.');
+ const pdf=await loadPdfLines(pdfFile),zip=await JSZip.loadAsync(epubFile);
+ const container=zip.file('META-INF/container.xml');if(!container)throw Error('EPUB tidak memiliki META-INF/container.xml.');
+ const cdoc=new DOMParser().parseFromString(await container.async('string'),'application/xml');
+ if(cdoc.querySelector('parsererror'))throw Error('container.xml tidak valid.');
+ const opfPath=cdoc.getElementsByTagNameNS('*','rootfile')[0]?.getAttribute('full-path');
+ if(!opfPath||!zip.file(opfPath))throw Error('File OPF tidak ditemukan.');
+ const opf=new DOMParser().parseFromString(await zip.file(opfPath).async('string'),'application/xml');
+ if(opf.querySelector('parsererror'))throw Error('File OPF tidak valid.');
+ const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';
+ const manifest={};
+ [...opf.getElementsByTagNameNS('*','item')].forEach(x=>manifest[x.getAttribute('id')]=x.getAttribute('href'));
+ const spine=[];
+ [...opf.getElementsByTagNameNS('*','itemref')].forEach(x=>{
+   const href=manifest[x.getAttribute('idref')];if(!href)return;
+   const decoded=decodeURIComponent(href.split('#')[0]);
+   const parts=(base+decoded).split('/'),clean=[];
+   for(const part of parts){if(part==='..')clean.pop();else if(part!=='.'&&part!=='')clean.push(part);}
+   spine.push(clean.join('/'));
+ });
+ const reports=[];let cursor=0,matched=0,totalBreaks=0;
+ for(const name of [...new Set(spine)]){
+   if(!/\.(xhtml|html|htm)$/i.test(name)||!zip.file(name))continue;
+   const raw=await zip.file(name).async('string');
+   const doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
+   if(doc.querySelector('parsererror'))continue;
+   let paragraphIndex=0;
+   for(const p of [...doc.getElementsByTagNameNS('*','p')]){
+     if(!classMatch(p,wanted))continue;
+     const thisIndex=paragraphIndex++;
+     const mapped=textNodes(p),nm=normMap(mapped.text);
+     if(nm.norm.length<12)continue;
+     let at=pdf.norm.indexOf(nm.norm,cursor);
+     if(at<0)at=pdf.norm.indexOf(nm.norm,Math.max(0,cursor-2500));
+     if(at<0)continue;
+     const end=at+nm.norm.length;
+     const rel=pdf.breaks.filter(b=>at<b&&b<end);
+     const positions=rel.map(x=>nm.offsets[x-at]).filter(x=>Number.isInteger(x)&&x>0&&x<mapped.text.length&&/[a-z0-9]/i.test(mapped.text[x]));
+     if(positions.length){reports.push({document:name,index:thisIndex,positions:[...new Set(positions)]});matched++;totalBreaks+=new Set(positions).size;}
+     cursor=end;
+   }
+ }
+ return {zip,epubFile,reports,matched,totalBreaks,classes:wanted};
+}
+$('#analyzePoetry').onclick=async()=>{
+ $('#analyzePoetry').disabled=true;$('#poetryStatus').textContent='Reading PDF and analyzing EPUB locally...';$('#poetryStats').textContent='';$('#poetrySamples').textContent='';$('#restorePoetry').disabled=true;
+ try{
+   report=await analyze();
+   $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Estimated line breaks: ${report.totalBreaks} · Class filter: ${report.classes.join(', ')}`;
+   $('#poetrySamples').innerHTML=report.reports.slice(0,30).map(r=>`<div class="metric" style="margin:7px 0"><b>${esc(r.document)}</b><small>${r.positions.length} line breaks</small></div>`).join('')||'<p class="hint">No matching paragraphs found. Check the PDF/EPUB pair and paragraph class.</p>';
+   $('#restorePoetry').disabled=!report.reports.length;
+   $('#poetryStatus').textContent=report.reports.length?'Review the match count, then create a new EPUB.':'No changes will be made.';
+ }catch(e){report=null;toast('Analysis failed: '+e.message);$('#poetryStatus').textContent=e.message;console.error(e);}
+ finally{$('#analyzePoetry').disabled=false;}
+};
+$('#restorePoetry').onclick=async()=>{
+ try{
+   if(!report||!report.reports.length)throw Error('Analyze the files first.');
+   const byDoc=new Map();report.reports.forEach(r=>{if(!byDoc.has(r.document))byDoc.set(r.document,[]);byDoc.get(r.document).push(r);});
+   const output=new JSZip();
+   const mime=report.zip.file('mimetype');if(!mime)throw Error('EPUB missing mimetype entry.');
+   output.file('mimetype',await mime.async('uint8array'),{compression:'STORE',createFolders:false});
+   for(const name of Object.keys(report.zip.files)){
+     if(name==='mimetype'||report.zip.files[name].dir)continue;
+     let data=await report.zip.file(name).async('uint8array');
+     if(byDoc.has(name)){
+       const raw=new TextDecoder('utf-8').decode(data),doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
+       if(doc.querySelector('parsererror'))throw Error('Cannot safely parse '+name);
+       const paragraphs=[...doc.getElementsByTagNameNS('*','p')].filter(p=>classMatch(p,report.classes));
+       for(const r of byDoc.get(name)){const p=paragraphs[r.index];if(!p)throw Error('Paragraph index changed; analyze again.');insertBreaks(p,r.positions);}
+       data=new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));
+     }
+     output.file(name,data,{createFolders:false,compression:'DEFLATE'});
+   }
+   const blob=await output.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+   download(blob,report.epubFile.name.replace(/\.epub$/i,'')+'_poetry_restored.epub');
+   $('#poetryStatus').textContent=`Created a new EPUB with ${report.matched} matched paragraphs and ${report.totalBreaks} inserted line breaks. Original files unchanged.`;
+   toast('Corrected EPUB exported.');
+ }catch(e){toast('Export failed: '+e.message);$('#poetryStatus').textContent=e.message;console.error(e);}
+};
+};
+render.footnotes=()=>{content.innerHTML=`<section class="panel"><h2>Footnote Manager</h2><p class="hint">Detect numbered footnote paragraphs using the legacy MediaForge rules. Select candidates and export a new EPUB. The original is never overwritten.</p><label class="field"><span>EPUB file</span><input class="input" type="file" id="book" accept=".epub,application/epub+zip"></label><div class="grid"><label class="field"><span>Detection mode</span><select class="input" id="fnmode"><option value="auto">Automatic class detection</option><option value="manual">Manual class filter</option></select></label><label class="field"><span>Paragraph class (manual)</span><input class="input" id="fnpclass" placeholder="e.g. calibre12" disabled></label><label class="field"><span>Number span class (optional)</span><input class="input" id="fnnclass" placeholder="e.g. calibre15"></label></div><div class="row"><button class="btn primary" id="scan">Scan EPUB locally</button><span class="hint" id="scanstatus"></span></div><div id="groups" style="margin-top:16px"></div><div id="candidates" style="margin-top:12px"></div><div class="row" style="margin-top:14px"><button class="btn" id="selectall" disabled>Select all</button><button class="btn" id="clearall" disabled>Clear selection</button><button class="btn primary" id="exportfn" disabled>Export selected footnotes</button></div><p class="hint" id="fnresult"></p></section>`;
+let archive=null, rows=[];
+const localName=e=>(e.localName||e.nodeName.split(':').pop()).toLowerCase();
+const classes=e=>(e.getAttribute('class')||'').split(/\s+/).filter(Boolean);
+const escId=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('#fnmode').onchange=()=>{$('#fnpclass').disabled=$('#fnmode').value==='auto';};
+$('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Choose an EPUB first.');try{
+ archive=await JSZip.loadAsync(f);const all=Object.keys(archive.files).filter(n=>/\.(xhtml|html|htm)$/i.test(n));let spine=[];
+ try{const cdoc=new DOMParser().parseFromString(await archive.file('META-INF/container.xml').async('string'),'application/xml');const opfPath=cdoc.getElementsByTagNameNS('*','rootfile')[0]?.getAttribute('full-path');if(opfPath&&archive.file(opfPath)){const opf=new DOMParser().parseFromString(await archive.file(opfPath).async('string'),'application/xml');const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';const manifest={};[...opf.getElementsByTagNameNS('*','item')].forEach(x=>manifest[x.getAttribute('id')]=decodeURIComponent(x.getAttribute('href')));[...opf.getElementsByTagNameNS('*','itemref')].forEach(x=>{const href=manifest[x.getAttribute('idref')];if(href)spine.push((base+href).replace(/\\/g,'/').replace(/\/\.\//g,'/'));});}}catch(e){console.warn('Could not read EPUB spine; scanning XHTML files alphabetically.',e);}
+ const docs=[...new Set([...spine.filter(n=>archive.file(n)),...all])];rows=[];const mode=$('#fnmode').value,pc=$('#fnpclass').value.trim().replace(/^\./,''),nc=$('#fnnclass').value.trim().replace(/^\./,'');if(mode==='manual'&&!pc)throw Error('Enter a paragraph class for Manual Class mode.');
+ for(const name of docs){const raw=await archive.file(name).async('string');const doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');if(doc.querySelector('parsererror'))continue;let pi=0;for(const p of [...doc.getElementsByTagNameNS('*','p')]){pi++;const pcls=classes(p);if(mode==='manual'&&!pcls.includes(pc))continue;if(!(p.textContent||'').trim())continue;let first=p.firstChild;while(first&&first.nodeType===3&&!first.textContent.trim())first=first.nextSibling;if(!first||first.nodeType!==1||localName(first)!=='span')continue;const ncls=classes(first);if(nc&&!ncls.includes(nc))continue;const numtxt=(first.textContent||'').trim();if(!/^\d{1,5}\s*[.)]?$/.test(numtxt))continue;const number=parseInt(numtxt.match(/^\d+/)[0],10);const full=(p.textContent||'').replace(/\s+/g,' ').trim();rows.push({id:name+'::'+pi,document:name,index:pi,number,pclass:pcls[0]||'',nclass:ncls[0]||'',pclasses:pcls,nclasses:ncls,preview:full.length>180?full.slice(0,180).trimEnd()+'…':full,selected:false});}}
+ const grouped=new Map();rows.forEach(r=>{const k=r.pclass+'|'+r.nclass;if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(r);});const groups=[...grouped.entries()].sort((a,b)=>b[1].length-a[1].length);
+ $('#groups').innerHTML=`<h3>${docs.length} XHTML files scanned · ${rows.length} candidate(s)</h3>`+(groups.length?groups.map(([k,a])=>{const nums=[...new Set(a.map(x=>x.number))].sort((x,y)=>x-y),seq=nums.length>=2&&nums.every((v,i)=>i===0||v===nums[i-1]+1),confidence=a.length>=3&&seq?'High':a.length>=2?'Medium':'Low';return `<div class="metric" style="margin:8px 0"><b style="font-size:14px">${escId(k.replace('|',' / ')||'(no class)')}</b><small>${a.length} notes · ${escId(a.map(x=>x.number).join(', '))} · confidence ${confidence}</small></div>`}).join(''):'<p class="hint">No numbered footnote candidates found.</p>');
+ $('#candidates').innerHTML=rows.slice(0,1000).map((r,i)=>`<label class="check" style="align-items:flex-start;border-bottom:1px solid var(--line);padding:9px 0"><input type="checkbox" data-fn="${i}"><span><b>#${r.number}</b> <small class="muted">${escId(r.document)} · ${escId(r.pclass)} / ${escId(r.nclass)}</small><br>${escId(r.preview)}</span></label>`).join('')+(rows.length>1000?'<p class="hint">Showing first 1,000 candidates.</p>':'');
+ ['selectall','clearall','exportfn'].forEach(id=>$('#'+id).disabled=!rows.length);$('#scanstatus').textContent='Scan complete';$('#fnresult').textContent='Source EPUB unchanged.';
+ }catch(e){toast('Scan failed: '+e.message);console.error(e)}};
+ $('#candidates').onchange=e=>{const i=Number(e.target.dataset.fn);if(Number.isInteger(i)&&rows[i])rows[i].selected=e.target.checked;};
+ $('#selectall').onclick=()=>{rows.forEach(r=>r.selected=true);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=true);};
+ $('#clearall').onclick=()=>{rows.forEach(r=>r.selected=false);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=false);};
+ $('#exportfn').onclick=async()=>{try{const selected=rows.filter(r=>r.selected);if(!selected.length)throw Error('Select at least one footnote candidate.');const byDoc=new Map();selected.forEach(r=>{if(!byDoc.has(r.document))byDoc.set(r.document,[]);byDoc.get(r.document).push(r);});
+ for(const [name,items] of byDoc){let raw=await archive.file(name).async('string');if(raw.includes('MEDIAFORGE_FOOTNOTES_START'))throw Error(name+' already contains a MediaForge footnotes section. Start from the original EPUB.');const doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');if(doc.querySelector('parsererror'))throw Error('Cannot safely parse '+name);const ps=[...doc.getElementsByTagNameNS('*','p')],moved=[];for(const r of items){const p=ps[r.index-1];if(!p)throw Error('Selected paragraph no longer matches. Scan the book again.');moved.push(doc.importNode(p,true));p.parentNode.removeChild(p);}const body=doc.getElementsByTagNameNS('*','body')[0];if(!body)throw Error('Missing body in '+name);const ns=body.namespaceURI||'http://www.w3.org/1999/xhtml',div=doc.createElementNS(ns,'div');div.setAttribute('class','mf-footnotes');const h=doc.createElementNS(ns,'h2');h.textContent='Catatan Kaki';div.appendChild(h);moved.forEach(p=>div.appendChild(p));body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_START '));body.appendChild(div);body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_END '));archive.file(name,'<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));}
+ const mimeEntry=archive.file('mimetype');if(!mimeEntry)throw Error('EPUB is missing the required mimetype entry.');const mimeText=await mimeEntry.async('string');const outputZip=new JSZip();outputZip.file('mimetype',mimeText,{compression:'STORE',createFolders:false});for(const name of Object.keys(archive.files)){if(name==='mimetype'||archive.files[name].dir)continue;const data=await archive.file(name).async('uint8array');outputZip.file(name,data,{createFolders:false,compression:'DEFLATE'});}const blob=await outputZip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});download(blob,$('#book').files[0].name.replace(/\.epub$/i,'')+'_footnotes.epub');$('#fnresult').textContent=`Exported ${selected.length} footnote(s) into a new EPUB. Original file unchanged.`;toast('New EPUB exported.');}catch(e){toast('Export failed: '+e.message);console.error(e)}};
+};
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(e=>console.warn('SW',e)));
+let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#install').hidden=false;});$('#install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#install').hidden=true;};
+
+// PWA update lifecycle: an installed app never applies a waiting update mid-operation.
+let waitingWorker=null;
+const updateButton=document.querySelector('#update');
+function announceUpdate(worker){
+  waitingWorker=worker;
+  if(updateButton){updateButton.hidden=false;updateButton.textContent='Update ready · Reload';}
+}
+if('serviceWorker' in navigator){
+  window.addEventListener('load',async()=>{
+    try{
+      const registration=await navigator.serviceWorker.register('./service-worker.js');
+      if(registration.waiting && navigator.serviceWorker.controller) announceUpdate(registration.waiting);
+      registration.addEventListener('updatefound',()=>{
+        const installing=registration.installing;
+        if(!installing)return;
+        installing.addEventListener('statechange',()=>{
+          if(installing.state==='installed' && navigator.serviceWorker.controller) announceUpdate(installing);
+        });
+      });
+      // Check for new app shell when online; never send user documents.
+      if(navigator.onLine) registration.update().catch(()=>{});
+      setInterval(()=>{if(navigator.onLine)registration.update().catch(()=>{});},30*60*1000);
+    }catch(e){console.warn('PWA registration failed',e);}
+  });
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(window.__mfUpdateReloading)return;
+    window.__mfUpdateReloading=true;
+    window.location.reload();
+  });
+}
+if(updateButton) updateButton.addEventListener('click',()=>{
+  if(!waitingWorker)return;
+  window.__mfUpdateReloading=true;
+  waitingWorker.postMessage('SKIP_WAITING');
+});
+go('home');
+})();

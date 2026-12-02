@@ -1,0 +1,24 @@
+{
+  "version": "0.7.0",
+  "build": "2026-12-02",
+  "notes": [
+    "Improved PWA update lifecycle",
+    "Offline shell cache versioning",
+    "Footnote export preserves EPUB mimetype-first ZIP ordering"
+  ],
+  "features": {
+    "smart_regex": "local-basic",
+    "poetry_line_restorer": "not-yet-migrated",
+    "cmyk_to_rgb": "browser-canvas-basic",
+    "image_rotator": "local-canvas",
+    "footnote_manager": "local-scan-and-export"
+  },
+  "release_notes": [
+    "Release candidate consolidating local-first web migration of all five MediaForge tools.",
+    "Smart Regex includes HTML-based pattern generation and replacement preview.",
+    "Poetry Line Restorer uses locally bundled PDF.js and exports a new EPUB.",
+    "Footnote Manager scans and exports selected footnote candidates.",
+    "Image Rotator and CMYK to RGB include before/after previews and per-image downloads.",
+    "Documents are processed in the browser; no document uploads or runtime CDN dependencies are used."
+  ]
+}
