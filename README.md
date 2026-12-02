@@ -139,3 +139,4 @@ This build consolidates the five browser-side tools. It is a release candidate, 
 - ZIP integrity.
 
 These checks do not replace browser-based regression tests with representative real documents.
+Automated deployment connected to Cloudflare Workers.
