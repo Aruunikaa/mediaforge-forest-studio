@@ -8,7 +8,7 @@
   ],
   "features": {
     "smart_regex": "local-basic",
-    "poetry_line_restorer": "not-yet-migrated",
+    "poetry_line_restorer": "local-pdfjs",
     "cmyk_to_rgb": "browser-canvas-basic",
     "image_rotator": "local-canvas",
     "footnote_manager": "local-scan-and-export"
