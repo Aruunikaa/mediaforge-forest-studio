@@ -1,8 +1,9 @@
 {
-  "version": "0.8.0",
+  "version": "0.8.1",
   "build": "2026-12-02",
   "notes": [
-    "Improved PWA update lifecycle",
+    "Fixed PWA update button reload lifecycle",
+    "Service worker cache version v081",
     "Offline shell cache versioning",
     "Footnote export preserves EPUB mimetype-first ZIP ordering"
   ],
@@ -21,6 +22,7 @@
     "Footnote Manager scans and exports selected footnote candidates.",
     "Image Rotator and CMYK to RGB include before/after previews and per-image downloads.",
     "Documents are processed in the browser; no document uploads or runtime CDN dependencies are used.",
-    "Added TOC Manager to inspect, edit, reorder, generate, and export EPUB navigation locally."
+    "Added TOC Manager to inspect, edit, reorder, generate, and export EPUB navigation locally.",
+    "Fixed an update-button guard that prevented controllerchange from reloading the app after the waiting service worker activates."
   ]
 }

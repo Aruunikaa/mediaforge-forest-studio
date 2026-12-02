@@ -436,7 +436,8 @@ if('serviceWorker' in navigator){
 }
 if(updateButton) updateButton.addEventListener('click',()=>{
   if(!waitingWorker)return;
-  window.__mfUpdateReloading=true;
+  // Let controllerchange perform the reload. Setting the guard here would
+  // make controllerchange return early and leave the old page visible.
   waitingWorker.postMessage('SKIP_WAITING');
 });
 go('home');
