@@ -11,6 +11,7 @@ MediaForge adalah toolkit berbasis web untuk membantu pekerjaan pengolahan EPUB 
 - **CMYK to RGB:** Mengolah gambar untuk kebutuhan tampilan layar.
 - **Image Rotator:** Memutar gambar secara lokal.
 - **Footnote Manager:** Memindai dan mengelola kandidat footnote EPUB.
+- **TOC Manager:** Memeriksa, mengedit, menyusun ulang, dan membuat daftar isi EPUB.
 
 ## Cara Menggunakan
 
@@ -49,9 +50,15 @@ MediaForge menggunakan mekanisme Service Worker untuk mendeteksi pembaruan aplik
 
 Jika pembaruan tersedia, tombol **Update ready · Reload** akan muncul. Klik tombol tersebut untuk menggunakan versi terbaru.
 
+## Tutorial
+
+Pada kunjungan pertama, MediaForge menampilkan tutorial onboarding berbentuk slide. Tutorial hanya ditandai selesai setelah pengguna menyelesaikan, melewati, atau menutupnya. Pengguna dapat membukanya kembali kapan saja melalui tombol **Tutorial** di bagian header. Status selesai disimpan di `localStorage` browser/perangkat tersebut. Jika data situs dihapus atau aplikasi dibuka di browser/perangkat lain, tutorial dapat muncul kembali.
+
+Panduan mencakup Dashboard, Smart Regex, Poetry Line Restorer, CMYK to RGB, Image Rotator, Footnote Manager, TOC Manager, dan catatan privasi.
+
 ## Versi
 
-Current release: v0.7.1
+Current release: v0.8.3
 
 ## Project
 

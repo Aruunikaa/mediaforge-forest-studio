@@ -1,10 +1,10 @@
 {
-  "version": "0.8.2",
-  "build": "2026-12-02",
+  "version": "0.8.3",
+  "build": "2026-12-03",
   "notes": [
-    "More reliable PWA update activation and reload",
-    "Update checks on launch, focus, visibility, online, and every five minutes",
-    "Single service worker registration lifecycle"
+    "Added first-launch slide tutorial and on-demand Tutorial button",
+    "Tutorial includes step-by-step guides for all six tools",
+    "Preserved the v0.8.2 service worker update lifecycle"
   ],
   "features": {
     "smart_regex": "local-basic",
@@ -23,6 +23,7 @@
     "Documents are processed in the browser; no document uploads or runtime CDN dependencies are used.",
     "Added TOC Manager to inspect, edit, reorder, generate, and export EPUB navigation locally.",
     "Fixed an update-button guard that prevented controllerchange from reloading the app after the waiting service worker activates.",
-    "Reworked PWA update handling to use one service worker registration, check for updates on app focus/visibility/online, and reload after the waiting worker reaches activated state."
+    "Reworked PWA update handling to use one service worker registration, check for updates on app focus/visibility/online, and reload after the waiting worker reaches activated state.",
+    "Added a first-run onboarding tutorial that is shown once per browser profile and can be reopened from the Tutorial button."
   ]
 }
