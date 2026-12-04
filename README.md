@@ -72,3 +72,10 @@ MediaForge Toolkit · Forest Studio
 ## v0.8.0 - TOC Manager
 
 Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX when present. It can inspect, edit, reorder, add/remove entries, generate entries from H1-H3 headings, and export a new EPUB while preserving the original file. Validate output with EPUBCheck and test links in an e-reader before production use.
+
+## v0.8.6 additions
+- EPUB QC Checker UI connected to a local loopback bridge running official EPUBCheck 5.3.0.
+- Universal drag-and-drop for file input workflows, while retaining the native Choose File control.
+- Smart Regex now has Copy Find and Copy Replace buttons.
+- The Windows local engine package and build notes are distributed separately in `MediaForge_EPUB_QC_Engine_Windows_v1.0.0.zip`.
+- The Windows engine EXE must be built on Windows; include a Windows x64 Java 21 JRE under `runtime/` to make the distributed engine independent of a system Java installation.

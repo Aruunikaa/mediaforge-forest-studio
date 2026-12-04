@@ -1,10 +1,12 @@
 {
-  "version": "0.8.5",
+  "version": "0.8.6",
   "build": "2026-12-04",
   "notes": [
-    "Version-only release to test the PWA update notification and in-app reload flow from v0.8.4 to v0.8.5.",
-    "Preserved Cloudflare Web Analytics beacon, first-launch tutorial, local-first tools, and existing update lifecycle.",
-    "Bumped static cache to v085 so clients fetch the new app shell."
+    "Added EPUB QC Checker UI connected to the local official EPUBCheck 5.3.0 engine.",
+    "Added drag-and-drop support to all file-input workflows while preserving Choose File.",
+    "Added Copy Find and Copy Replace buttons in Smart Regex.",
+    "Preserved Cloudflare Web Analytics, first-run tutorial, and PWA update lifecycle.",
+    "EPUB files are passed only to the loopback local engine for validation; no cloud document upload."
   ],
   "features": {
     "smart_regex": "local-basic",
@@ -12,7 +14,8 @@
     "cmyk_to_rgb": "browser-canvas-basic",
     "image_rotator": "local-canvas",
     "footnote_manager": "local-scan-and-export",
-    "toc_manager": "local-epub-nav-editor"
+    "toc_manager": "local-epub-nav-editor",
+    "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge"
   },
   "release_notes": [
     "Release candidate consolidating local-first web migration of all five MediaForge tools.",

@@ -25,3 +25,6 @@
 .tutorial-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:12px}
 .tutorial-footer .row{justify-content:flex-end}
 @media(max-width:600px){.tutorial-overlay{padding:8px}.tutorial-dialog{padding:16px;border-radius:15px;max-height:96vh}.tutorial-header h2{font-size:20px}.tutorial-body{min-height:220px;padding:16px 0}.tutorial-body h3{font-size:20px}.tutorial-footer{align-items:flex-start;flex-direction:column}.tutorial-footer .row{width:100%}.tutorial-footer .btn{flex:1;padding:9px 8px}}
+
+/* Universal file input drag-and-drop */
+.mf-file-zone{border:1.5px dashed #a8bba9;border-radius:12px;padding:18px;background:#fafcf9;transition:.15s ease;margin:8px 0}.mf-file-zone.drag-active{border-color:#47775a;background:#eaf3e8;box-shadow:0 0 0 3px #47775a22}.mf-file-zone input[type=file]{max-width:100%;cursor:pointer}.mf-drop-hint{display:block;color:var(--muted);font-size:12px;margin-top:8px}.qc-finding{border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0;background:#fbfcfa}.qc-finding p{margin:6px 0}.qc-finding small{color:var(--muted);overflow-wrap:anywhere}.error{color:#a23a32}

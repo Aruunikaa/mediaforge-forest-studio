@@ -1,0 +1,9 @@
+EPUB QC CHECKER - SETUP
+1. Deploy seluruh isi folder MediaForge_Forest_Studio_v0.8.6 ke root repository Cloudflare.
+2. Ambil paket MediaForge_EPUB_QC_Engine_Windows_v1.0.0.zip secara terpisah.
+3. Build engine di Windows menggunakan build_windows.bat. Script akan mengunduh Temurin Java 21 JRE portabel dan membangun EXE. Python diperlukan hanya pada komputer pembuat untuk proses PyInstaller.
+4. Bagikan seluruh folder hasil dist\MediaForge EPUB QC Engine ke pengguna Windows.
+5. Pengguna menjalankan run_engine.bat, lalu buka menu EPUB QC Checker di MediaForge.
+6. Status harus menunjukkan TERHUBUNG.
+
+Penting: file EPUB tetap berada di perangkat. PWA hanya mengirim data ke 127.0.0.1 pada komputer yang sama.

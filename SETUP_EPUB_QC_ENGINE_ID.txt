@@ -1,0 +1,17 @@
+PANDUAN EPUB QC CHECKER - MEDIAFORGE v0.8.6
+===========================================
+
+1. Deploy folder MediaForge_Forest_Studio_v0.8.6 ke root repository Cloudflare.
+2. EPUB QC Checker muncul di sidebar dan Dashboard.
+3. Untuk menggunakan validator resmi, pengguna Windows perlu menjalankan aplikasi pendamping MediaForge EPUB QC Engine.
+4. Engine harus berjalan di komputer yang sama dengan browser/PWA. Halaman QC akan menunjukkan status TERHUBUNG jika layanan lokal aktif.
+5. Pilih atau drag EPUB, lalu klik Periksa EPUB dengan EPUBCheck.
+
+Privasi:
+- Browser mengirim bytes EPUB hanya ke http://127.0.0.1:8765.
+- Engine mengikat server ke loopback, bukan LAN/internet.
+- Tidak ada file EPUB yang dikirim ke Cloudflare atau server eksternal.
+
+Build aplikasi pendamping:
+- Lihat README_ID.txt di paket MediaForge_EPUB_QC_Engine_Windows.
+- EXE Windows harus dibuild di Windows. Paket source yang disertakan belum merupakan EXE siap jalan.
