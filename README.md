@@ -37,6 +37,10 @@ Setelah aplikasi berhasil dimuat dan asetnya tersimpan di cache, MediaForge dapa
 
 Koneksi internet diperlukan untuk memperoleh pembaruan aplikasi.
 
+## Analytics
+
+Cloudflare Web Analytics beacon digunakan untuk mengukur kunjungan dan page views. Beacon mengirim data analitik kunjungan ke Cloudflare; file EPUB/PDF tetap diproses lokal dan tidak diunggah untuk diproses.
+
 ## Privasi
 
 - Dokumen diproses di perangkat pengguna.
