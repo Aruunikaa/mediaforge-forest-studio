@@ -1,10 +1,10 @@
 {
-  "version": "0.8.4",
+  "version": "0.8.5",
   "build": "2026-12-04",
   "notes": [
-    "Added Cloudflare Web Analytics beacon for page-view and visit measurement",
-    "Preserved first-launch slide tutorial and on-demand Tutorial button",
-    "Bumped static cache to v084 while preserving the v0.8.2 update lifecycle"
+    "Version-only release to test the PWA update notification and in-app reload flow from v0.8.4 to v0.8.5.",
+    "Preserved Cloudflare Web Analytics beacon, first-launch tutorial, local-first tools, and existing update lifecycle.",
+    "Bumped static cache to v085 so clients fetch the new app shell."
   ],
   "features": {
     "smart_regex": "local-basic",
@@ -25,6 +25,7 @@
     "Fixed an update-button guard that prevented controllerchange from reloading the app after the waiting service worker activates.",
     "Reworked PWA update handling to use one service worker registration, check for updates on app focus/visibility/online, and reload after the waiting worker reaches activated state.",
     "Added a first-run onboarding tutorial that is shown once per browser profile and can be reopened from the Tutorial button.",
-    "Added the user-provided Cloudflare Web Analytics beacon to index.html; EPUB/PDF processing remains local in the browser."
+    "Added the user-provided Cloudflare Web Analytics beacon to index.html; EPUB/PDF processing remains local in the browser.",
+    "Version-only update test release: v0.8.5."
   ]
 }
