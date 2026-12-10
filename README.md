@@ -79,3 +79,11 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 - Smart Regex now has Copy Find and Copy Replace buttons.
 - The Windows local engine package and build notes are distributed separately in `MediaForge_EPUB_QC_Engine_Windows_v1.0.0.zip`.
 - The Windows engine EXE must be built on Windows; include a Windows x64 Java 21 JRE under `runtime/` to make the distributed engine independent of a system Java installation.
+
+
+## v0.8.7 - PDF Table Capture
+- Added a PDF Table Capture workspace.
+- Scans PDF text positions locally and looks for repeated multi-column text rows.
+- Skips image-only/scanned tables because they do not expose selectable PDF text.
+- Shows PNG previews and supports individual downloads or one ZIP export.
+- Detection is layout-based; inspect previews before using the captures in production.

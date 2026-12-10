@@ -1,7 +1,8 @@
 {
-  "version": "0.8.6",
-  "build": "2026-12-04",
+  "version": "0.8.7",
+  "build": "2026-12-10",
   "notes": [
+    "Added PDF Table Capture for selectable-text table detection, preview, PNG download, and ZIP export.",
     "Added EPUB QC Checker UI connected to the local official EPUBCheck 5.3.0 engine.",
     "Added drag-and-drop support to all file-input workflows while preserving Choose File.",
     "Added Copy Find and Copy Replace buttons in Smart Regex.",
@@ -15,9 +16,11 @@
     "image_rotator": "local-canvas",
     "footnote_manager": "local-scan-and-export",
     "toc_manager": "local-epub-nav-editor",
-    "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge"
+    "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
+    "pdf_table_capture": "local-pdfjs-text-layout-detection"
   },
   "release_notes": [
+    "Added PDF Table Capture: detects table-like text rows from selectable PDF text, renders previews, and exports PNG files locally.",
     "Release candidate consolidating local-first web migration of all five MediaForge tools.",
     "Smart Regex includes HTML-based pattern generation and replacement preview.",
     "Poetry Line Restorer uses locally bundled PDF.js and exports a new EPUB.",

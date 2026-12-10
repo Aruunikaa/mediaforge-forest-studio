@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $=s=>document.querySelector(s), content=$('#content');
-const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
+const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)};
 function go(id){document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('#heading').textContent=titles[id][0];$('#lede').textContent=titles[id][1];render[id]();enhanceFileInputs();}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));
@@ -570,5 +570,133 @@ if(updateButton) updateButton.addEventListener('click',async()=>{
     updateButton.textContent='Update ready · Retry';
   }
 });
+
+// PDF Table Capture: detect repeated text-column structures, skip image-only tables,
+// render detected regions from the original PDF page, and export PNG previews.
+render.pdfcapture=()=>{
+ content.innerHTML=`<section class="panel">
+ <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Deteksi tabel berbasis teks PDF yang bisa diseleksi. Tabel gambar/hasil scan dilewati.</p></div></div>
+ <label class="field"><span>PDF source</span><input class="input" id="tablePdf" type="file" accept=".pdf,application/pdf"></label>
+ <div class="row"><button class="btn primary" id="scanTables">Detect selectable tables</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
+ <div class="warning" style="margin-top:12px">Catatan: deteksi menggunakan susunan teks dan posisi kolom. Tabel tanpa teks selectable tidak akan ditangkap. Hasil deteksi perlu diperiksa melalui preview.</div>
+ </section>
+ <section class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><div><h3>Detected tables</h3><p class="hint" id="tableSummary">Belum ada hasil.</p></div><button class="btn" id="downloadAllTables" disabled>Download all PNG</button></div><div id="tableResults" class="grid"></div></section>`;
+ const fileInput=$('#tablePdf'), scan=$('#scanTables'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables');
+ let captures=[];
+ const safeName=s=>String(s||'table').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'table';
+ const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);};
+ function makeRows(items){
+   const rows=[];
+   for(const it of items){
+     if(!it.str||!it.str.trim()||!it.width)continue;
+     const tr=it.transform||[], x=tr[4]||0, y=tr[5]||0, h=Math.max(4,Math.hypot(tr[2]||0,tr[3]||0));
+     let row=rows.find(r=>Math.abs(r.y-y)<=Math.max(2.5,h*.22));
+     if(!row){row={y,items:[]};rows.push(row);}
+     row.items.push({x,y,w:it.width,h,text:it.str.trim()});
+   }
+   rows.sort((a,b)=>b.y-a.y);
+   rows.forEach(r=>r.items.sort((a,b)=>a.x-b.x));
+   return rows;
+ }
+ function detectRuns(rows){
+   const candidates=[]; let run=[];
+   const flush=()=>{
+     if(run.length>=2){
+       const flat=run.flatMap(r=>r.items);
+       const xs=[];
+       flat.forEach(it=>{if(!xs.some(x=>Math.abs(x-it.x)<12))xs.push(it.x);});
+       if(xs.length>=2){
+         const left=Math.min(...flat.map(i=>i.x)), right=Math.max(...flat.map(i=>i.x+i.w));
+         const bottom=Math.min(...flat.map(i=>i.y-i.h*.35)), top=Math.max(...flat.map(i=>i.y+i.h*.9));
+         candidates.push({left,bottom,right,top,rowCount:run.length});
+       }
+     }
+     run=[];
+   };
+   for(const row of rows){
+     const xs=[];
+     row.items.forEach(it=>{if(!xs.some(x=>Math.abs(x-it.x)<12))xs.push(it.x);});
+     const multi=row.items.length>=2&&xs.length>=2;
+     if(multi){
+       if(run.length){
+         const prev=run[run.length-1], gap=Math.abs(prev.y-row.y);
+         const typical=Math.max(8,...prev.items.map(i=>i.h))*2.8;
+         if(gap>typical)flush();
+       }
+       run.push(row);
+     } else flush();
+   }
+   flush();
+   // Merge overlapping/adjacent candidates that belong to one continuous table.
+   const merged=[];
+   for(const c of candidates){
+     const last=merged[merged.length-1];
+     if(last && c.top>=last.bottom-10 && c.bottom<=last.top+10){
+       last.left=Math.min(last.left,c.left);last.right=Math.max(last.right,c.right);
+       last.bottom=Math.min(last.bottom,c.bottom);last.top=Math.max(last.top,c.top);
+       last.rowCount+=c.rowCount;
+     } else merged.push({...c});
+   }
+   return merged.filter(c=>c.rowCount>=2&&c.right-c.left>35&&c.top-c.bottom>12);
+ }
+ async function renderCrop(page, box, scale=2){
+   const viewport=page.getViewport({scale});
+   const rect=viewport.convertToViewportRectangle([box.left-5,box.bottom-5,box.right+5,box.top+5]);
+   const x=Math.max(0,Math.floor(Math.min(rect[0],rect[2]))), y=Math.max(0,Math.floor(Math.min(rect[1],rect[3])));
+   const w=Math.min(viewport.width-x,Math.ceil(Math.abs(rect[2]-rect[0]))), h=Math.min(viewport.height-y,Math.ceil(Math.abs(rect[3]-rect[1])));
+   if(w<2||h<2)throw Error('Area tabel tidak valid.');
+   const full=document.createElement('canvas');full.width=Math.ceil(viewport.width);full.height=Math.ceil(viewport.height);
+   await page.render({canvasContext:full.getContext('2d'),viewport}).promise;
+   const crop=document.createElement('canvas');crop.width=w;crop.height=h;
+   crop.getContext('2d').drawImage(full,x,y,w,h,0,0,w,h);
+   full.width=full.height=1;
+   return crop;
+ }
+ scan.onclick=async()=>{
+   const file=fileInput.files?.[0];if(!file){toast('Pilih file PDF dulu.');return;}
+   scan.disabled=true;all.disabled=true;captures=[];results.innerHTML='';status.textContent='Membaca PDF…';summary.textContent='Memproses halaman…';
+   let loadingTask;
+   try{
+     const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
+     pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
+     loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
+     const pdf=await loadingTask.promise;let found=0, selectable=0;
+     for(let n=1;n<=pdf.numPages;n++){
+       status.textContent=`Memindai halaman ${n} dari ${pdf.numPages}…`;
+       const page=await pdf.getPage(n),tc=await page.getTextContent();
+       const textItems=tc.items.filter(i=>typeof i.str==='string'&&i.str.trim());
+       if(textItems.length)selectable++;
+       const boxes=detectRuns(makeRows(textItems));
+       for(let j=0;j<boxes.length;j++){
+         const canvas=await renderCrop(page,boxes[j]);
+         const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+         if(!blob)continue;
+         const item={page:n,index:j+1,blob,url:URL.createObjectURL(blob),width:canvas.width,height:canvas.height};
+         captures.push(item);found++;
+       }
+     }
+     status.textContent=`Selesai. ${found} kandidat tabel ditemukan.`;
+     summary.textContent=`${found} tabel terdeteksi · ${selectable} halaman memiliki teks selectable · ${pdf.numPages} total halaman.`;
+     if(!found)results.innerHTML='<p class="hint">Tidak ditemukan struktur tabel berbasis teks. Tabel gambar/scan memang dilewati.</p>';
+     captures.forEach((item,i)=>{
+       const card=document.createElement('article');card.className='table-capture-card';
+       card.innerHTML=`<div class="row" style="justify-content:space-between"><b>Page ${item.page} · Table ${item.index}</b><small>${item.width} × ${item.height}px</small></div><img alt="Table capture preview" src="${item.url}" style="display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:10px 0"><button class="btn" data-save="${i}">Download PNG</button>`;
+       card.querySelector('[data-save]').onclick=()=>download(item.blob,`${safeName(file.name.replace(/\.pdf$/i,''))}_page-${item.page}_table-${item.index}.png`);
+       results.appendChild(card);
+     });
+     all.disabled=!captures.length;
+     all.onclick=async()=>{
+       if(!captures.length)return;
+       if(!window.JSZip){toast('JSZip belum tersedia.');return;}
+       const zip=new JSZip(),stem=safeName(file.name.replace(/\.pdf$/i,''));
+       captures.forEach((c,i)=>zip.file(`${stem}_page-${c.page}_table-${c.index}.png`,c.blob));
+       const blob=await zip.generateAsync({type:'blob'});download(blob,`${stem}_tables.zip`);
+     };
+     await pdf.destroy();
+   }catch(e){console.error(e);status.textContent='Gagal memproses PDF: '+(e.message||e);summary.textContent='Proses gagal.';}
+   finally{scan.disabled=false;if(loadingTask)try{await loadingTask.destroy();}catch{}}
+ };
+};
+
 go('home');
 })();
