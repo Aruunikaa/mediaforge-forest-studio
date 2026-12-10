@@ -103,3 +103,7 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 - Captures only ruled boxes that contain selectable PDF text.
 - Skips image-only tables and text blocks without a detected grid.
 - Uses local PDF.js processing; no PDF upload.
+
+
+### v0.9.0 hotfix 1 (same version)
+- Normalizes PDF.js 6 constructPath operator payloads whether supplied as arrays, typed arrays, or structured objects. The app version remains v0.9.0 as requested.

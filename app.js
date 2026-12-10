@@ -602,7 +602,16 @@ render.pdfcapture=()=>{
    for(let i=0;i<operatorList.fnArray.length;i++){
      const fn=operatorList.fnArray[i],a=operatorList.argsArray[i]||[];
      if(fn===OPS.constructPath){
-       const ops=a[0]||[],coords=a[1]||[];let k=0;
+       // PDF.js 6 may expose constructPath payload as a structured object
+       // rather than a directly iterable typed array. Normalize both shapes.
+       const payload=a[0]||{};
+       const rawOps=Array.isArray(payload)||ArrayBuffer.isView(payload)
+         ? payload
+         : (payload.ops ?? payload.pathOps ?? payload[0] ?? []);
+       const rawCoords=(a[1] ?? payload.args ?? payload.coords ?? payload.pathArgs ?? payload[1] ?? []);
+       const ops=(Array.isArray(rawOps)||ArrayBuffer.isView(rawOps))?Array.from(rawOps):[];
+       const coords=(Array.isArray(rawCoords)||ArrayBuffer.isView(rawCoords))?Array.from(rawCoords):[];
+       let k=0;
        for(const op of ops){
          if(op===0){move(coords[k++],coords[k++]);}
          else if(op===1){line(coords[k++],coords[k++]);}
