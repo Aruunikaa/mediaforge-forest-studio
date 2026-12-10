@@ -1,5 +1,5 @@
 {
-  "version": "0.8.7",
+  "version": "0.8.8",
   "build": "2026-12-10",
   "notes": [
     "Added PDF Table Capture for selectable-text table detection, preview, PNG download, and ZIP export.",
@@ -8,7 +8,8 @@
     "Added Copy Find and Copy Replace buttons in Smart Regex.",
     "Preserved Cloudflare Web Analytics, first-run tutorial, and PWA update lifecycle.",
     "EPUB files are passed only to the loopback local engine for validation; no cloud document upload.",
-    "Added PDF Table Capture for text-selectable tables with PNG previews and ZIP export."
+    "Added PDF Table Capture for text-selectable tables with PNG previews and ZIP export.",
+    "Fixed PDF.js 6 viewport cropping by using convertToViewportPoint instead of the removed convertToViewportRectangle method."
   ],
   "features": {
     "smart_regex": "local-basic",
@@ -18,7 +19,7 @@
     "footnote_manager": "local-scan-and-export",
     "toc_manager": "local-epub-nav-editor",
     "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
-    "pdf_table_capture": "local-pdfjs-layout-detection"
+    "pdf_table_capture": "local-pdfjs-layout-detection-fixed-viewport"
   },
   "release_notes": [
     "Added PDF Table Capture: detects table-like text rows from selectable PDF text, renders previews, and exports PNG files locally.",

@@ -641,9 +641,10 @@ render.pdfcapture=()=>{
  }
  async function renderCrop(page, box, scale=2){
    const viewport=page.getViewport({scale});
-   const rect=viewport.convertToViewportRectangle([box.left-5,box.bottom-5,box.right+5,box.top+5]);
-   const x=Math.max(0,Math.floor(Math.min(rect[0],rect[2]))), y=Math.max(0,Math.floor(Math.min(rect[1],rect[3])));
-   const w=Math.min(viewport.width-x,Math.ceil(Math.abs(rect[2]-rect[0]))), h=Math.min(viewport.height-y,Math.ceil(Math.abs(rect[3]-rect[1])));
+   const p1=viewport.convertToViewportPoint(box.left-5,box.bottom-5);
+   const p2=viewport.convertToViewportPoint(box.right+5,box.top+5);
+   const x=Math.max(0,Math.floor(Math.min(p1[0],p2[0]))), y=Math.max(0,Math.floor(Math.min(p1[1],p2[1])));
+   const w=Math.min(viewport.width-x,Math.ceil(Math.abs(p2[0]-p1[0]))), h=Math.min(viewport.height-y,Math.ceil(Math.abs(p2[1]-p1[1])));
    if(w<2||h<2)throw Error('Area tabel tidak valid.');
    const full=document.createElement('canvas');full.width=Math.ceil(viewport.width);full.height=Math.ceil(viewport.height);
    await page.render({canvasContext:full.getContext('2d'),viewport}).promise;

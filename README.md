@@ -87,3 +87,7 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 - Skips image-only/scanned tables because they do not expose selectable PDF text.
 - Shows PNG previews and supports individual downloads or one ZIP export.
 - Detection is layout-based; inspect previews before using the captures in production.
+
+
+## v0.8.8 - PDF Table Capture fix
+- Fixed PDF.js viewport coordinate conversion for table cropping.
