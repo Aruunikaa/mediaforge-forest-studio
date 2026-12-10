@@ -96,3 +96,10 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 ## v0.8.9 - Table detection refinement
 - Requires repeated stable text-column anchors across at least three rows to reduce paragraph/list false positives.
 - Adds crop padding to better retain table borders and cell edges.
+
+
+## v0.9.0 - Grid-based PDF Table Capture
+- Detects horizontal and vertical vector rules from the PDF drawing operator list.
+- Captures only ruled boxes that contain selectable PDF text.
+- Skips image-only tables and text blocks without a detected grid.
+- Uses local PDF.js processing; no PDF upload.

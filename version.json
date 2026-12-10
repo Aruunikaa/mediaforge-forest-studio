@@ -1,5 +1,5 @@
 {
-  "version": "0.8.9",
+  "version": "0.9.0",
   "build": "2026-12-10",
   "notes": [
     "Added PDF Table Capture for selectable-text table detection, preview, PNG download, and ZIP export.",
@@ -10,7 +10,8 @@
     "EPUB files are passed only to the loopback local engine for validation; no cloud document upload.",
     "Added PDF Table Capture for text-selectable tables with PNG previews and ZIP export.",
     "Fixed PDF.js 6 viewport cropping by using convertToViewportPoint instead of the removed convertToViewportRectangle method.",
-    "Tightened PDF Table Capture detection using repeated stable text-column anchors across at least three rows; expanded crop padding to retain table borders and cell edges."
+    "Tightened PDF Table Capture detection using repeated stable text-column anchors across at least three rows; expanded crop padding to retain table borders and cell edges.",
+    "Reworked PDF Table Capture to detect vector grid rules (horizontal/vertical borders) and require selectable text inside the detected box; removed invalid PDFDocumentProxy.destroy call."
   ],
   "features": {
     "smart_regex": "local-basic",
@@ -20,7 +21,7 @@
     "footnote_manager": "local-scan-and-export",
     "toc_manager": "local-epub-nav-editor",
     "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
-    "pdf_table_capture": "local-pdfjs-stable-column-detection"
+    "pdf_table_capture": "local-pdfjs-vector-grid-plus-selectable-text"
   },
   "release_notes": [
     "Added PDF Table Capture: detects table-like text rows from selectable PDF text, renders previews, and exports PNG files locally.",

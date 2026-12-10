@@ -575,85 +575,97 @@ if(updateButton) updateButton.addEventListener('click',async()=>{
 // render detected regions from the original PDF page, and export PNG previews.
 render.pdfcapture=()=>{
  content.innerHTML=`<section class="panel">
- <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Deteksi tabel berbasis teks PDF yang bisa diseleksi. Tabel gambar/hasil scan dilewati.</p></div></div>
+ <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Hanya menangkap tabel bergaris kotak yang memiliki teks selectable. Tabel gambar/scan dan teks biasa dilewati.</p></div></div>
  <label class="field"><span>PDF source</span><input class="input" id="tablePdf" type="file" accept=".pdf,application/pdf"></label>
  <div class="row"><button class="btn primary" id="scanTables">Detect selectable tables</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
- <div class="warning" style="margin-top:12px">Catatan: deteksi menggunakan susunan teks dan posisi kolom. Tabel tanpa teks selectable tidak akan ditangkap. Hasil deteksi perlu diperiksa melalui preview.</div>
+ <div class="warning" style="margin-top:12px">Deteksi memakai garis vektor horizontal/vertikal PDF dan memeriksa apakah area kotak berisi teks selectable. Tabel gambar/scan tanpa teks dilewati.</div>
  </section>
  <section class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><div><h3>Detected tables</h3><p class="hint" id="tableSummary">Belum ada hasil.</p></div><button class="btn" id="downloadAllTables" disabled>Download all PNG</button></div><div id="tableResults" class="grid"></div></section>`;
  const fileInput=$('#tablePdf'), scan=$('#scanTables'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables');
  let captures=[];
  const safeName=s=>String(s||'table').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'table';
  const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);};
- function makeRows(items){
-   const rows=[];
-   for(const it of items){
-     if(!it.str||!it.str.trim()||!it.width)continue;
-     const tr=it.transform||[], x=tr[4]||0, y=tr[5]||0;
-     const h=Math.max(4,Math.hypot(tr[2]||0,tr[3]||0));
-     const w=Math.max(0,it.width);
-     // PDF.js may split a cell into several text runs. Keep each run but
-     // group only runs sharing a baseline.
-     let row=rows.find(r=>Math.abs(r.y-y)<=Math.max(2.2,Math.min(h,r.h||h)*.20));
-     if(!row){row={y,h,items:[]};rows.push(row);}
-     row.h=Math.max(row.h,h);
-     row.items.push({x,y,w,h,text:it.str.trim(),right:x+w});
-   }
-   rows.sort((a,b)=>b.y-a.y);
-   rows.forEach(r=>r.items.sort((a,b)=>a.x-b.x));
-   return rows;
- }
- function detectRuns(rows){
-   // A real table normally repeats cell start positions over several rows.
-   // Ordinary paragraphs/lists may contain multiple text fragments, but their
-   // fragment positions do not form stable columns across 3+ consecutive rows.
-   const candidates=[]; let run=[];
-   const flush=()=>{
-     if(run.length>=3){
-       const all=run.flatMap(r=>r.items);
-       const anchors=[];
-       for(const item of all){
-         let a=anchors.find(v=>Math.abs(v.x-item.x)<=7);
-         if(!a){a={x:item.x,rows:new Set(),items:[]};anchors.push(a);}
-         a.rows.add(run.findIndex(r=>r.items.includes(item)));
-         a.items.push(item);
-       }
-       const stable=anchors.filter(a=>a.rows.size>=Math.max(3,Math.ceil(run.length*.60))).sort((a,b)=>a.x-b.x);
-       // Require at least two stable cell columns and at least 3 rows where
-       // text appears in two or more of those stable columns.
-       let qualifyingRows=0;
-       for(let ri=0;ri<run.length;ri++){
-         const hits=stable.filter(a=>a.rows.has(ri)).length;
-         if(hits>=2)qualifyingRows++;
-       }
-       if(stable.length>=2 && qualifyingRows>=3 && qualifyingRows/run.length>=.65){
-         const used=run.flatMap(r=>r.items);
-         // Use the entire row content, not only the anchor text, to retain
-         // wrapped cell lines and long values in the last column.
-         const left=Math.min(...used.map(i=>i.x));
-         const right=Math.max(...used.map(i=>i.right));
-         const bottom=Math.min(...used.map(i=>i.y-i.h*.35));
-         const top=Math.max(...used.map(i=>i.y+i.h*.95));
-         candidates.push({left,bottom,right,top,rowCount:run.length});
-       }
-     }
-     run=[];
+ function collectGridSegments(operatorList,pdfjs){
+   const OPS=pdfjs.OPS, segments=[];
+   const add=(x1,y1,x2,y2)=>{
+     if(![x1,y1,x2,y2].every(Number.isFinite))return;
+     const dx=Math.abs(x2-x1),dy=Math.abs(y2-y1);
+     if(dx<2&&dy<2)return;
+     // Keep only horizontal/vertical rules. Ignore decorative diagonals.
+     if(dy<=1.4&&dx>=8)segments.push({x1:Math.min(x1,x2),x2:Math.max(x1,x2),y1:(y1+y2)/2,y2:(y1+y2)/2,h:false});
+     else if(dx<=1.4&&dy>=8)segments.push({x1:(x1+x2)/2,x2:(x1+x2)/2,y1:Math.min(y1,y2),y2:Math.max(y1,y2),h:true});
    };
-   for(const row of rows){
-     const multi=row.items.length>=2;
-     if(!multi){flush();continue;}
-     if(run.length){
-       const prev=run[run.length-1];
-       const gap=Math.abs(prev.y-row.y);
-       const typical=Math.max(8,prev.h,row.h);
-       // A large vertical gap usually separates prose blocks or tables.
-       if(gap>typical*2.25)flush();
+   let path=[],cur=null,sub=null;
+   const move=(x,y)=>{cur={x,y};sub={x,y};};
+   const line=(x,y)=>{if(cur){add(cur.x,cur.y,x,y);cur={x,y};}};
+   const flush=()=>{path=[];cur=null;sub=null;};
+   for(let i=0;i<operatorList.fnArray.length;i++){
+     const fn=operatorList.fnArray[i],a=operatorList.argsArray[i]||[];
+     if(fn===OPS.constructPath){
+       const ops=a[0]||[],coords=a[1]||[];let k=0;
+       for(const op of ops){
+         if(op===0){move(coords[k++],coords[k++]);}
+         else if(op===1){line(coords[k++],coords[k++]);}
+         else if(op===2){ // cubic curve: consume 6 coords, keep endpoint
+           const x1=coords[k++],y1=coords[k++],x2=coords[k++],y2=coords[k++],x=coords[k++],y=coords[k++];
+           if(cur){add(cur.x,cur.y,x,y);cur={x,y};}
+         } else if(op===3){const x1=coords[k++],y1=coords[k++],x=coords[k++],y=coords[k++];if(cur){add(cur.x,cur.y,x,y);cur={x,y};}}
+         else if(op===4){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
+       }
+     } else if(fn===OPS.moveTo){move(a[0],a[1]);}
+     else if(fn===OPS.lineTo){line(a[0],a[1]);}
+     else if(fn===OPS.rectangle){
+       const x=a[0],y=a[1],w=a[2],h=a[3];
+       add(x,y,x+w,y);add(x+w,y,x+w,y+h);add(x+w,y+h,x,y+h);add(x,y+h,x,y);
+     } else if(fn===OPS.closePath){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
+     else if([OPS.stroke,OPS.closeStroke,OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke,OPS.endPath].includes(fn)){
+       flush();
      }
-     run.push(row);
    }
-   flush();
-   // Do not merge unrelated blocks merely because they are close.
-   return candidates.filter(c=>c.rowCount>=3&&c.right-c.left>55&&c.top-c.bottom>22);
+   return segments;
+ }
+ function detectGridTables(segments,textItems){
+   const tol=2.2, parent=segments.map((_,i)=>i);
+   const find=x=>parent[x]===x?x:(parent[x]=find(parent[x]));
+   const join=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent[b]=a;};
+   const near=(a,b)=>a<=b+tol;
+   const intersects=(a,b)=>{
+     const av=a.h,bv=b.h;
+     if(av===bv)return false;
+     const h=av?a:b,v=av?b:a;
+     return near(Math.min(h.x1,h.x2),v.x1)&&near(v.x1,Math.max(h.x1,h.x2))&&
+       near(Math.min(v.y1,v.y2),h.y1)&&near(h.y1,Math.max(v.y1,v.y2));
+   };
+   for(let i=0;i<segments.length;i++)for(let j=i+1;j<segments.length;j++){
+     if(intersects(segments[i],segments[j]))join(i,j);
+   }
+   const groups=new Map();
+   segments.forEach((s,i)=>{const k=find(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s);});
+   const boxes=[];
+   for(const group of groups.values()){
+     const vertical=group.filter(s=>s.h),horizontal=group.filter(s=>!s.h);
+     const uniq=(vals)=>vals.sort((a,b)=>a-b).filter((v,i,arr)=>!i||Math.abs(v-arr[i-1])>3);
+     const xs=uniq(vertical.map(s=>s.x1)),ys=uniq(horizontal.map(s=>s.y1));
+     if(xs.length<2||ys.length<2||vertical.length<2||horizontal.length<2)continue;
+     const left=Math.min(...xs),right=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys);
+     if(right-left<35||top-bottom<16)continue;
+     // Require selectable text inside the ruled rectangle, not merely nearby.
+     const inside=textItems.filter(t=>{
+       const tr=t.transform||[],x=tr[4]||0,y=tr[5]||0;
+       return x>=left-1&&x+(t.width||0)<=right+3&&y>=bottom-4&&y<=top+4&&String(t.str||'').trim();
+     });
+     if(!inside.length)continue;
+     // Count distinct vertical and horizontal rules; this rejects open boxes and underlines.
+     boxes.push({left,bottom,right,top,textCount:inside.length,verticalCount:xs.length,horizontalCount:ys.length});
+   }
+   // Remove duplicate/nested candidates produced by separate drawing operators.
+   boxes.sort((a,b)=>(b.right-b.left)*(b.top-b.bottom)-(a.right-a.left)*(a.top-a.bottom));
+   const kept=[];
+   for(const b of boxes){
+     const duplicate=kept.some(k=>b.left>=k.left-3&&b.right<=k.right+3&&b.bottom>=k.bottom-3&&b.top<=k.top+3);
+     if(!duplicate)kept.push(b);
+   }
+   return kept;
  }
  async function renderCrop(page, box, scale=2){
    const viewport=page.getViewport({scale});
@@ -684,7 +696,9 @@ render.pdfcapture=()=>{
        const page=await pdf.getPage(n),tc=await page.getTextContent();
        const textItems=tc.items.filter(i=>typeof i.str==='string'&&i.str.trim());
        if(textItems.length)selectable++;
-       const boxes=detectRuns(makeRows(textItems));
+       const opList=await page.getOperatorList();
+       const rules=collectGridSegments(opList,pdfjs);
+       const boxes=detectGridTables(rules,textItems);
        for(let j=0;j<boxes.length;j++){
          const canvas=await renderCrop(page,boxes[j]);
          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
@@ -710,7 +724,6 @@ render.pdfcapture=()=>{
        captures.forEach((c,i)=>zip.file(`${stem}_page-${c.page}_table-${c.index}.png`,c.blob));
        const blob=await zip.generateAsync({type:'blob'});download(blob,`${stem}_tables.zip`);
      };
-     await pdf.destroy();
    }catch(e){console.error(e);status.textContent='Gagal memproses PDF: '+(e.message||e);summary.textContent='Proses gagal.';}
    finally{scan.disabled=false;if(loadingTask)try{await loadingTask.destroy();}catch{}}
  };
