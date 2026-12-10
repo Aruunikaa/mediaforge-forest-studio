@@ -589,60 +589,77 @@ render.pdfcapture=()=>{
    const rows=[];
    for(const it of items){
      if(!it.str||!it.str.trim()||!it.width)continue;
-     const tr=it.transform||[], x=tr[4]||0, y=tr[5]||0, h=Math.max(4,Math.hypot(tr[2]||0,tr[3]||0));
-     let row=rows.find(r=>Math.abs(r.y-y)<=Math.max(2.5,h*.22));
-     if(!row){row={y,items:[]};rows.push(row);}
-     row.items.push({x,y,w:it.width,h,text:it.str.trim()});
+     const tr=it.transform||[], x=tr[4]||0, y=tr[5]||0;
+     const h=Math.max(4,Math.hypot(tr[2]||0,tr[3]||0));
+     const w=Math.max(0,it.width);
+     // PDF.js may split a cell into several text runs. Keep each run but
+     // group only runs sharing a baseline.
+     let row=rows.find(r=>Math.abs(r.y-y)<=Math.max(2.2,Math.min(h,r.h||h)*.20));
+     if(!row){row={y,h,items:[]};rows.push(row);}
+     row.h=Math.max(row.h,h);
+     row.items.push({x,y,w,h,text:it.str.trim(),right:x+w});
    }
    rows.sort((a,b)=>b.y-a.y);
    rows.forEach(r=>r.items.sort((a,b)=>a.x-b.x));
    return rows;
  }
  function detectRuns(rows){
+   // A real table normally repeats cell start positions over several rows.
+   // Ordinary paragraphs/lists may contain multiple text fragments, but their
+   // fragment positions do not form stable columns across 3+ consecutive rows.
    const candidates=[]; let run=[];
    const flush=()=>{
-     if(run.length>=2){
-       const flat=run.flatMap(r=>r.items);
-       const xs=[];
-       flat.forEach(it=>{if(!xs.some(x=>Math.abs(x-it.x)<12))xs.push(it.x);});
-       if(xs.length>=2){
-         const left=Math.min(...flat.map(i=>i.x)), right=Math.max(...flat.map(i=>i.x+i.w));
-         const bottom=Math.min(...flat.map(i=>i.y-i.h*.35)), top=Math.max(...flat.map(i=>i.y+i.h*.9));
+     if(run.length>=3){
+       const all=run.flatMap(r=>r.items);
+       const anchors=[];
+       for(const item of all){
+         let a=anchors.find(v=>Math.abs(v.x-item.x)<=7);
+         if(!a){a={x:item.x,rows:new Set(),items:[]};anchors.push(a);}
+         a.rows.add(run.findIndex(r=>r.items.includes(item)));
+         a.items.push(item);
+       }
+       const stable=anchors.filter(a=>a.rows.size>=Math.max(3,Math.ceil(run.length*.60))).sort((a,b)=>a.x-b.x);
+       // Require at least two stable cell columns and at least 3 rows where
+       // text appears in two or more of those stable columns.
+       let qualifyingRows=0;
+       for(let ri=0;ri<run.length;ri++){
+         const hits=stable.filter(a=>a.rows.has(ri)).length;
+         if(hits>=2)qualifyingRows++;
+       }
+       if(stable.length>=2 && qualifyingRows>=3 && qualifyingRows/run.length>=.65){
+         const used=run.flatMap(r=>r.items);
+         // Use the entire row content, not only the anchor text, to retain
+         // wrapped cell lines and long values in the last column.
+         const left=Math.min(...used.map(i=>i.x));
+         const right=Math.max(...used.map(i=>i.right));
+         const bottom=Math.min(...used.map(i=>i.y-i.h*.35));
+         const top=Math.max(...used.map(i=>i.y+i.h*.95));
          candidates.push({left,bottom,right,top,rowCount:run.length});
        }
      }
      run=[];
    };
    for(const row of rows){
-     const xs=[];
-     row.items.forEach(it=>{if(!xs.some(x=>Math.abs(x-it.x)<12))xs.push(it.x);});
-     const multi=row.items.length>=2&&xs.length>=2;
-     if(multi){
-       if(run.length){
-         const prev=run[run.length-1], gap=Math.abs(prev.y-row.y);
-         const typical=Math.max(8,...prev.items.map(i=>i.h))*2.8;
-         if(gap>typical)flush();
-       }
-       run.push(row);
-     } else flush();
+     const multi=row.items.length>=2;
+     if(!multi){flush();continue;}
+     if(run.length){
+       const prev=run[run.length-1];
+       const gap=Math.abs(prev.y-row.y);
+       const typical=Math.max(8,prev.h,row.h);
+       // A large vertical gap usually separates prose blocks or tables.
+       if(gap>typical*2.25)flush();
+     }
+     run.push(row);
    }
    flush();
-   // Merge overlapping/adjacent candidates that belong to one continuous table.
-   const merged=[];
-   for(const c of candidates){
-     const last=merged[merged.length-1];
-     if(last && c.top>=last.bottom-10 && c.bottom<=last.top+10){
-       last.left=Math.min(last.left,c.left);last.right=Math.max(last.right,c.right);
-       last.bottom=Math.min(last.bottom,c.bottom);last.top=Math.max(last.top,c.top);
-       last.rowCount+=c.rowCount;
-     } else merged.push({...c});
-   }
-   return merged.filter(c=>c.rowCount>=2&&c.right-c.left>35&&c.top-c.bottom>12);
+   // Do not merge unrelated blocks merely because they are close.
+   return candidates.filter(c=>c.rowCount>=3&&c.right-c.left>55&&c.top-c.bottom>22);
  }
  async function renderCrop(page, box, scale=2){
    const viewport=page.getViewport({scale});
-   const p1=viewport.convertToViewportPoint(box.left-5,box.bottom-5);
-   const p2=viewport.convertToViewportPoint(box.right+5,box.top+5);
+   const padX=14, padY=12;
+   const p1=viewport.convertToViewportPoint(box.left-padX,box.bottom-padY);
+   const p2=viewport.convertToViewportPoint(box.right+padX,box.top+padY);
    const x=Math.max(0,Math.floor(Math.min(p1[0],p2[0]))), y=Math.max(0,Math.floor(Math.min(p1[1],p2[1])));
    const w=Math.min(viewport.width-x,Math.ceil(Math.abs(p2[0]-p1[0]))), h=Math.min(viewport.height-y,Math.ceil(Math.abs(p2[1]-p1[1])));
    if(w<2||h<2)throw Error('Area tabel tidak valid.');

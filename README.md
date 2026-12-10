@@ -91,3 +91,8 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 
 ## v0.8.8 - PDF Table Capture fix
 - Fixed PDF.js viewport coordinate conversion for table cropping.
+
+
+## v0.8.9 - Table detection refinement
+- Requires repeated stable text-column anchors across at least three rows to reduce paragraph/list false positives.
+- Adds crop padding to better retain table borders and cell edges.
