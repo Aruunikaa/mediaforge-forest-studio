@@ -573,7 +573,7 @@ if(updateButton) updateButton.addEventListener('click',async()=>{
 
 // PDF Table Capture: detect repeated text-column structures, skip image-only tables,
 // render detected regions from the original PDF page, and export PNG previews.
-render.pdfcapture=()=>{
+render.pdfcapture=async()=>{
  content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Hanya menangkap tabel bergaris kotak yang memiliki teks selectable. Tabel gambar/scan dan teks biasa dilewati.</p></div></div>
  <label class="field"><span>PDF source</span><input class="input" id="tablePdf" type="file" accept=".pdf,application/pdf"></label>
@@ -583,6 +583,7 @@ render.pdfcapture=()=>{
  <section class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><div><h3>Detected tables</h3><p class="hint" id="tableSummary">Belum ada hasil.</p></div><button class="btn" id="downloadAllTables" disabled>Download all PNG</button></div><div id="tableResults" class="grid"></div></section>`;
  const fileInput=$('#tablePdf'), scan=$('#scanTables'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables');
  let captures=[];
+ let activePdfTask=null;
  const safeName=s=>String(s||'table').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'table';
  const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);};
  function collectGridSegments(operatorList,pdfjs){
@@ -775,30 +776,38 @@ render.pdfcapture=()=>{
    merged.sort((a,b)=>b.top-a.top||a.left-b.left);
    return merged;
  }
- async function renderCrop(page, box, scale=2){
-   const viewport=page.getViewport({scale});
-   const padX=6, padY=6;
-   const p1=viewport.convertToViewportPoint(box.left-padX,box.bottom-padY);
-   const p2=viewport.convertToViewportPoint(box.right+padX,box.top+padY);
-   const x=Math.max(0,Math.floor(Math.min(p1[0],p2[0]))), y=Math.max(0,Math.floor(Math.min(p1[1],p2[1])));
-   const w=Math.min(viewport.width-x,Math.ceil(Math.abs(p2[0]-p1[0]))), h=Math.min(viewport.height-y,Math.ceil(Math.abs(p2[1]-p1[1])));
-   if(w<2||h<2)throw Error('Area tabel tidak valid.');
-   const full=document.createElement('canvas');full.width=Math.ceil(viewport.width);full.height=Math.ceil(viewport.height);
-   await page.render({canvasContext:full.getContext('2d'),viewport}).promise;
-   const crop=document.createElement('canvas');crop.width=w;crop.height=h;
-   crop.getContext('2d').drawImage(full,x,y,w,h,0,0,w,h);
-   full.width=full.height=1;
-   return crop;
+ const captureModule=await import('./table-capture.js');
+ async function renderCrop(page,box){return captureModule.capturePdfTable({page,bounds:box,scale:3,format:'image/png',padding:2});}
+ async function openBoundsEditor(item){
+   const pdfPage=item.pdfPage, previewScale=1.15, viewport=pdfPage.getViewport({scale:previewScale});
+   const overlay=document.createElement('div');overlay.className='mf-table-editor-overlay';
+   overlay.innerHTML=`<section class="panel mf-table-editor"><div class="row" style="justify-content:space-between"><div><h3>Correct table bounds · Page ${item.page}</h3><p class="hint">Tarik kotak pada tabel. Area yang dipilih akan disimpan sebagai koordinat PDF.</p></div><button class="btn" data-close>Close</button></div><div class="mf-table-editor-scroll"><div class="mf-table-editor-stage"><canvas class="mf-table-page"></canvas><canvas class="mf-table-selection"></canvas></div></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-reset>Reset detected bounds</button><button class="btn primary" data-apply>Apply bounds & recapture</button></div><p class="hint" data-editor-status>Drag untuk memilih ulang area tabel.</p></section>`;
+   document.body.appendChild(overlay);
+   const close=()=>overlay.remove();overlay.querySelector('[data-close]').onclick=close;
+   const pageCanvas=overlay.querySelector('.mf-table-page'),selection=overlay.querySelector('.mf-table-selection');
+   pageCanvas.width=Math.ceil(viewport.width);pageCanvas.height=Math.ceil(viewport.height);selection.width=pageCanvas.width;selection.height=pageCanvas.height;
+   const pageCtx=pageCanvas.getContext('2d',{alpha:false});pageCtx.fillStyle='#fff';pageCtx.fillRect(0,0,pageCanvas.width,pageCanvas.height);
+   await pdfPage.render({canvasContext:pageCtx,viewport,background:'#fff'}).promise;
+   const ctx=selection.getContext('2d');let start=null,rect=null;
+   const draw=()=>{ctx.clearRect(0,0,selection.width,selection.height);if(!rect)return;ctx.fillStyle='rgba(35,75,56,.12)';ctx.fillRect(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);ctx.strokeStyle='#d93636';ctx.lineWidth=2;ctx.strokeRect(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);};
+   const initial=captureModule.pdfBoundsToViewportRect(viewport,item.bounds);rect=initial;draw();
+   const point=e=>{const r=selection.getBoundingClientRect();return {x:(e.clientX-r.left)*selection.width/r.width,y:(e.clientY-r.top)*selection.height/r.height};};
+   selection.onpointerdown=e=>{selection.setPointerCapture(e.pointerId);start=point(e);rect={left:start.x,top:start.y,right:start.x,bottom:start.y};draw();};
+   selection.onpointermove=e=>{if(!start)return;const p=point(e);rect={left:Math.min(start.x,p.x),top:Math.min(start.y,p.y),right:Math.max(start.x,p.x),bottom:Math.max(start.y,p.y)};draw();};
+   selection.onpointerup=()=>{start=null;};
+   overlay.querySelector('[data-reset]').onclick=()=>{rect=captureModule.pdfBoundsToViewportRect(viewport,item.detectedBounds);draw();};
+   overlay.querySelector('[data-apply]').onclick=async()=>{try{if(!rect||rect.right-rect.left<4||rect.bottom-rect.top<4)throw Error('Pilih area tabel yang lebih besar.');const bounds=captureModule.viewportRectToPdfBounds(viewport,rect);const result=await renderCrop(pdfPage,bounds);item.bounds=bounds;item.blob=result.blob;item.width=result.width;item.height=result.height;item.url&&URL.revokeObjectURL(item.url);item.url=URL.createObjectURL(item.blob);item.preview.src=item.url;item.meta.textContent=`${item.width} × ${item.height}px · corrected`;item.saveButton.onclick=()=>download(item.blob,item.filename);overlay.querySelector('[data-editor-status]').textContent='Bounding box diperbarui.';setTimeout(close,350);}catch(e){overlay.querySelector('[data-editor-status]').textContent=e.message;}};
  }
  scan.onclick=async()=>{
    const file=fileInput.files?.[0];if(!file){toast('Pilih file PDF dulu.');return;}
    scan.disabled=true;all.disabled=true;captures=[];results.innerHTML='';status.textContent='Membaca PDF…';summary.textContent='Memproses halaman…';
    let loadingTask;
    try{
+     if(activePdfTask){try{await activePdfTask.destroy();}catch{}activePdfTask=null;}
      const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
      pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
      loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
-     const pdf=await loadingTask.promise;let found=0, selectable=0;
+     const pdf=await loadingTask.promise;activePdfTask=loadingTask;let found=0, selectable=0;
      for(let n=1;n<=pdf.numPages;n++){
        status.textContent=`Memindai halaman ${n} dari ${pdf.numPages}…`;
        const page=await pdf.getPage(n),tc=await page.getTextContent();
@@ -808,10 +817,10 @@ render.pdfcapture=()=>{
        const rules=collectGridSegments(opList,pdfjs);
        const boxes=detectGridTables(rules,textItems);
        for(let j=0;j<boxes.length;j++){
-         const canvas=await renderCrop(page,boxes[j]);
-         const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+         const rendered=await renderCrop(page,boxes[j]);
+         const blob=rendered.blob;
          if(!blob)continue;
-         const item={page:n,index:j+1,blob,url:URL.createObjectURL(blob),width:canvas.width,height:canvas.height};
+         const item={page:n,index:j+1,blob,url:URL.createObjectURL(blob),width:rendered.width,height:rendered.height,bounds:{...boxes[j]},detectedBounds:{...boxes[j]},pdfPage:page};
          captures.push(item);found++;
        }
      }
@@ -820,8 +829,11 @@ render.pdfcapture=()=>{
      if(!found)results.innerHTML='<p class="hint">Tidak ditemukan struktur tabel berbasis teks. Tabel gambar/scan memang dilewati.</p>';
      captures.forEach((item,i)=>{
        const card=document.createElement('article');card.className='table-capture-card';
-       card.innerHTML=`<div class="row" style="justify-content:space-between"><b>Page ${item.page} · Table ${item.index}</b><small>${item.width} × ${item.height}px</small></div><img alt="Table capture preview" src="${item.url}" style="display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:10px 0"><button class="btn" data-save="${i}">Download PNG</button>`;
-       card.querySelector('[data-save]').onclick=()=>download(item.blob,`${safeName(file.name.replace(/\.pdf$/i,''))}_page-${item.page}_table-${item.index}.png`);
+       item.filename=`${safeName(file.name.replace(/\.pdf$/i,''))}_page-${item.page}_table-${item.index}.png`;
+       card.innerHTML=`<div class="row" style="justify-content:space-between"><b>Page ${item.page} · Table ${item.index}</b><small data-meta>${item.width} × ${item.height}px</small></div><img alt="Table capture preview" src="${item.url}" style="display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:10px 0"><div class="row"><button class="btn" data-edit>Correct bounds</button><button class="btn" data-save>Download PNG</button></div>`;
+       item.preview=card.querySelector('img');item.meta=card.querySelector('[data-meta]');item.saveButton=card.querySelector('[data-save]');
+       item.saveButton.onclick=()=>download(item.blob,item.filename);
+       card.querySelector('[data-edit]').onclick=()=>openBoundsEditor(item);
        results.appendChild(card);
      });
      all.disabled=!captures.length;
@@ -833,7 +845,7 @@ render.pdfcapture=()=>{
        const blob=await zip.generateAsync({type:'blob'});download(blob,`${stem}_tables.zip`);
      };
    }catch(e){console.error(e);status.textContent='Gagal memproses PDF: '+(e.message||e);summary.textContent='Proses gagal.';}
-   finally{scan.disabled=false;if(loadingTask)try{await loadingTask.destroy();}catch{}}
+   finally{scan.disabled=false;}
  };
 };
 

@@ -31,3 +31,6 @@
 
 /* PDF Table Capture result cards */
 .table-capture-card{padding:14px;border:1px solid var(--line);border-radius:14px;background:#fff;min-width:0}.table-capture-card img{max-width:100%}
+
+/* PDF Table Capture manual bounds editor */
+.mf-table-editor-overlay{position:fixed;inset:0;z-index:9999;background:rgba(10,20,15,.72);display:grid;place-items:center;padding:18px}.mf-table-editor{width:min(1100px,96vw);max-height:94vh;overflow:hidden;background:var(--panel,#fff)}.mf-table-editor-scroll{overflow:auto;max-height:72vh;background:#e9ece8;border:1px solid var(--line);border-radius:10px;padding:12px}.mf-table-editor-stage{position:relative;width:max-content;max-width:100%;margin:auto}.mf-table-page{display:block;max-width:min(82vw,1000px);height:auto}.mf-table-selection{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}

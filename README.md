@@ -141,3 +141,12 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 - Allows vertically adjacent table fragments to merge when a full-width horizontal border spans the gap, even if the gap contains selectable text. This supports spanning section headers inside one table (e.g. a full-width 'Pajak spesifik' row).
 - Still keeps fragments separate when intervening text has no matching full-width horizontal border.
 - Verified with a synthetic bridge-border regression and JavaScript syntax check. Original PDF retest is still required.
+
+
+### v0.9.0 hotfix 8 - Manual table bounds and high-resolution crop
+- Added `table-capture.js` with validated PDF-coordinate bounds, viewport/PDF coordinate conversion helpers, and scale-3+ PNG/WebP/JPEG capture.
+- PDF.js renders directly into a crop-sized canvas using a viewport translation; the exported bitmap contains only the requested table region rather than a full-page bitmap.
+- Added **Correct bounds** to each detected table. Draw a rectangle over the table in the page preview and apply it to recapture.
+- White background, safe padding, page-bound clamping, Blob error handling, and canvas backing-store cleanup are included.
+- JSZip remains the existing bundled dependency and continues to export all captured tables as PNG in one ZIP.
+- Limitation: image-only/scanned tables are still not detected by the vector-grid/selectable-text detector. Tables continuing across PDF pages are not automatically stitched.
