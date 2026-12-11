@@ -129,3 +129,15 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 ### v0.9.0 hotfix 5 (same version)
 - Added PDF.js rectangle path (op=5) support in vector-line extraction. Tables whose cell borders are emitted as rectangle drawing commands can now contribute their four border segments to grid detection.
 - Verified with a synthetic 3×3 table built only from rectangle path commands, and re-ran the existing line-based fixture regression. Browser/Windows testing with the user's original PDF remains outstanding.
+
+
+### v0.9.0 hotfix 6 (same version)
+- Added conservative vertical fragment merging for detected table components with matching left/right boundaries, a small vertical gap, and no intervening selectable text (to avoid combining separate tables around headings).
+- Increased crop padding from 2.5 to 6 PDF points on each side to reduce clipped outer borders.
+- Regression checks: JavaScript syntax, merging two adjacent fragments, preserving two tables separated by a heading. Original user PDFs still require local retesting.
+
+
+### v0.9.0 hotfix 7 (same version)
+- Allows vertically adjacent table fragments to merge when a full-width horizontal border spans the gap, even if the gap contains selectable text. This supports spanning section headers inside one table (e.g. a full-width 'Pajak spesifik' row).
+- Still keeps fragments separate when intervening text has no matching full-width horizontal border.
+- Verified with a synthetic bridge-border regression and JavaScript syntax check. Original PDF retest is still required.

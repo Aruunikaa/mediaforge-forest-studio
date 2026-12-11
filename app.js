@@ -735,12 +735,49 @@ render.pdfcapture=()=>{
          cellCount:group.length,rowCount:rowBands.size,columnCount:colBands.size});
      }
    }
+   // Join vertically fragmented pieces of the same table. Some PDFs emit
+   // border segments as separate drawing components, producing narrow strips.
+   // Merge only near-identical column spans with a small gap and no intervening text.
+   const merged=[];
    boxes.sort((a,b)=>b.top-a.top||a.left-b.left);
-   return boxes;
+   for(const box of boxes){
+     let target=null;
+     for(const candidate of merged){
+       const overlap=Math.max(0,Math.min(candidate.right,box.right)-Math.max(candidate.left,box.left));
+       const minWidth=Math.min(candidate.right-candidate.left,box.right-box.left);
+       const xSimilarity=minWidth>0?overlap/minWidth:0;
+       const gap=candidate.bottom-box.top;
+       if(xSimilarity>=0.88&&Math.abs(candidate.left-box.left)<=8&&
+          Math.abs(candidate.right-box.right)<=8&&gap>=-2&&gap<=12){
+         const hasInterveningText=textItems.some(t=>{
+           const tr=t.transform||[],x=tr[4]||0,y=tr[5]||0;
+           return x>=Math.max(candidate.left,box.left)-3&&x<=Math.min(candidate.right,box.right)+3&&
+             y>box.top+2&&y<candidate.bottom-2&&String(t.str||'').trim();
+         });
+         // A full-width horizontal border inside the gap means the text is
+         // likely a spanning table header (e.g. "Pajak spesifik"), not a caption
+         // between two independent tables. Allow merging in that case.
+         const hasBridgeBorder=segments.some(s=>!s.h&&
+           Math.abs(s.y1-s.y2)<=2.5&&s.y1>box.top-2&&s.y1<candidate.bottom+2&&
+           Math.min(s.x1,s.x2)<=Math.max(candidate.left,box.left)+8&&
+           Math.max(s.x1,s.x2)>=Math.min(candidate.right,box.right)-8&&
+           Math.max(s.x1,s.x2)-Math.min(s.x1,s.x2)>=(Math.min(candidate.right,box.right)-Math.max(candidate.left,box.left))*.88);
+         if(!hasInterveningText||hasBridgeBorder){target=candidate;break;}
+       }
+     }
+     if(target){
+       target.left=Math.min(target.left,box.left);target.right=Math.max(target.right,box.right);
+       target.bottom=Math.min(target.bottom,box.bottom);target.top=Math.max(target.top,box.top);
+       target.textCount+=box.textCount;target.cellCount+=box.cellCount;
+       target.rowCount+=box.rowCount;target.columnCount=Math.max(target.columnCount,box.columnCount);
+     }else merged.push({...box});
+   }
+   merged.sort((a,b)=>b.top-a.top||a.left-b.left);
+   return merged;
  }
  async function renderCrop(page, box, scale=2){
    const viewport=page.getViewport({scale});
-   const padX=2.5, padY=2.5;
+   const padX=6, padY=6;
    const p1=viewport.convertToViewportPoint(box.left-padX,box.bottom-padY);
    const p2=viewport.convertToViewportPoint(box.right+padX,box.top+padY);
    const x=Math.max(0,Math.floor(Math.min(p1[0],p2[0]))), y=Math.max(0,Math.floor(Math.min(p1[1],p2[1])));
