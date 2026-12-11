@@ -626,6 +626,13 @@ render.pdfcapture=()=>{
            const x1=raw[k++],y1=raw[k++],x=raw[k++],y=raw[k++];
            if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}
          } else if(op===4){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
+         else if(op===5){
+           const x=raw[k++],y=raw[k++],w=raw[k++],h=raw[k++];
+           const p1=point(x,y),p2=point(x+w,y),p3=point(x+w,y+h),p4=point(x,y+h);
+           add(p1.x,p1.y,p2.x,p2.y);add(p2.x,p2.y,p3.x,p3.y);
+           add(p3.x,p3.y,p4.x,p4.y);add(p4.x,p4.y,p1.x,p1.y);
+           cur={...p1};sub={...p1};
+         }
          else {break;}
        }
      }

@@ -124,3 +124,8 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 - Requires at least a 2×2 connected mesh of closed cells and selectable text in multiple cells.
 - Skips image-only grids, paragraph frames, and isolated checkbox shapes.
 - Verified with a synthetic selectable-text grid fixture, two separate tables on one page, and negative controls.
+
+
+### v0.9.0 hotfix 5 (same version)
+- Added PDF.js rectangle path (op=5) support in vector-line extraction. Tables whose cell borders are emitted as rectangle drawing commands can now contribute their four border segments to grid detection.
+- Verified with a synthetic 3×3 table built only from rectangle path commands, and re-ran the existing line-based fixture regression. Browser/Windows testing with the user's original PDF remains outstanding.
