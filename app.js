@@ -633,51 +633,107 @@ render.pdfcapture=()=>{
    return segments;
  }
  function detectGridTables(segments,textItems){
-   const tol=2.2, parent=segments.map((_,i)=>i);
-   const find=x=>parent[x]===x?x:(parent[x]=find(parent[x]));
+   const coordTol=2.5, joinGap=3.5;
+   // First isolate geometrically connected drawing grids. This is important:
+   // two tables on one page must not share each other's x/y coordinates.
+   const parent=segments.map((_,i)=>i);
+   const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
    const join=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent[b]=a;};
-   const near=(a,b)=>a<=b+tol;
-   const intersects=(a,b)=>{
-     const av=a.h,bv=b.h;
-     if(av===bv)return false;
-     const h=av?b:a,v=av?a:b;
-     return near(Math.min(h.x1,h.x2),v.x1)&&near(v.x1,Math.max(h.x1,h.x2))&&
-       near(Math.min(v.y1,v.y2),h.y1)&&near(h.y1,Math.max(v.y1,v.y2));
+   for(let i=0;i<segments.length;i++){
+     const a=segments[i];
+     for(let j=i+1;j<segments.length;j++){
+       const b=segments[j];
+       if(a.h===b.h)continue;
+       const h=a.h?b:a,v=a.h?a:b;
+       const x=v.x1,y=h.y1;
+       if(x>=Math.min(h.x1,h.x2)-coordTol&&x<=Math.max(h.x1,h.x2)+coordTol&&
+          y>=Math.min(v.y1,v.y2)-coordTol&&y<=Math.max(v.y1,v.y2)+coordTol)join(i,j);
+     }
+   }
+   const components=new Map();
+   segments.forEach((s,i)=>{const k=find(i);if(!components.has(k))components.set(k,[]);components.get(k).push(s);});
+   const cluster=(values,tol)=>{
+     const sorted=values.slice().sort((a,b)=>a-b),out=[];
+     for(const v of sorted){
+       const last=out[out.length-1];
+       if(last&&Math.abs(v-last.values[last.values.length-1])<=tol)last.values.push(v);
+       else out.push({values:[v]});
+     }
+     return out.map(c=>c.values.reduce((a,b)=>a+b,0)/c.values.length);
    };
-   for(let i=0;i<segments.length;i++)for(let j=i+1;j<segments.length;j++){
-     if(intersects(segments[i],segments[j]))join(i,j);
-   }
-   const groups=new Map();
-   segments.forEach((s,i)=>{const k=find(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s);});
+   const mergeLines=(list,isHorizontal)=>{
+     const keyed=list.map(s=>({p:isHorizontal?(s.y1+s.y2)/2:(s.x1+s.x2)/2,
+       a:isHorizontal?Math.min(s.x1,s.x2):Math.min(s.y1,s.y2),
+       b:isHorizontal?Math.max(s.x1,s.x2):Math.max(s.y1,s.y2)})).sort((a,b)=>a.p-b.p||a.a-b.a);
+     const groups=[];
+     for(const line of keyed){
+       let g=groups.find(v=>Math.abs(v.p-line.p)<=coordTol);
+       if(!g){g={p:line.p,parts:[]};groups.push(g);}
+       g.parts.push([line.a,line.b]);
+     }
+     const merged=[];
+     for(const g of groups){
+       g.parts.sort((a,b)=>a[0]-b[0]);let a=null,b=null;
+       for(const part of g.parts){
+         if(a===null){[a,b]=part;continue;}
+         if(part[0]<=b+joinGap)b=Math.max(b,part[1]);
+         else{merged.push({p:g.p,a,b});[a,b]=part;}
+       }
+       if(a!==null)merged.push({p:g.p,a,b});
+     }
+     return merged;
+   };
    const boxes=[];
-   for(const group of groups.values()){
-     const vertical=group.filter(s=>s.h),horizontal=group.filter(s=>!s.h);
-     const uniq=(vals)=>vals.sort((a,b)=>a-b).filter((v,i,arr)=>!i||Math.abs(v-arr[i-1])>3);
-     const xs=uniq(vertical.map(s=>s.x1)),ys=uniq(horizontal.map(s=>s.y1));
-     if(xs.length<2||ys.length<2||vertical.length<2||horizontal.length<2)continue;
-     const left=Math.min(...xs),right=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys);
-     if(right-left<35||top-bottom<16)continue;
-     // Require selectable text inside the ruled rectangle, not merely nearby.
-     const inside=textItems.filter(t=>{
-       const tr=t.transform||[],x=tr[4]||0,y=tr[5]||0;
-       return x>=left-1&&x+(t.width||0)<=right+3&&y>=bottom-4&&y<=top+4&&String(t.str||'').trim();
+   for(const component of components.values()){
+     const horizontal=mergeLines(component.filter(s=>!s.h),true);
+     const vertical=mergeLines(component.filter(s=>s.h),false);
+     const xs=cluster(vertical.map(s=>s.p),coordTol),ys=cluster(horizontal.map(s=>s.p),coordTol);
+     if(xs.length<2||ys.length<2)continue;
+     const hasH=(y,x1,x2)=>horizontal.some(s=>Math.abs(s.p-y)<=coordTol&&s.a<=x1+coordTol&&s.b>=x2-coordTol);
+     const hasV=(x,y1,y2)=>vertical.some(s=>Math.abs(s.p-x)<=coordTol&&s.a<=y1+coordTol&&s.b>=y2-coordTol);
+     const cells=[];
+     for(let xi=0;xi<xs.length-1;xi++){
+       const x1=xs[xi],x2=xs[xi+1];if(x2-x1<8)continue;
+       for(let yi=0;yi<ys.length-1;yi++){
+         const y1=ys[yi],y2=ys[yi+1];if(y2-y1<7)continue;
+         if(!hasH(y1,x1,x2)||!hasH(y2,x1,x2)||!hasV(x1,y1,y2)||!hasV(x2,y1,y2))continue;
+         const cellText=textItems.filter(t=>{
+           const tr=t.transform||[],tx=tr[4]||0,ty=tr[5]||0,tw=t.width||0;
+           const th=Math.max(4,Math.hypot(tr[2]||0,tr[3]||0)),cx=tx+tw/2,cy=ty+th*.35;
+           return cx>x1+2&&cx<x2-2&&cy>y1+2&&cy<y2-2&&String(t.str||'').trim();
+         });
+         cells.push({xi,yi,x1,x2,y1,y2,cellText});
+       }
+     }
+     if(!cells.length)continue;
+     const byKey=new Map(cells.map((c,i)=>[`${c.xi},${c.yi}`,i]));
+     const cellParent=cells.map((_,i)=>i);
+     const findCell=i=>cellParent[i]===i?i:(cellParent[i]=findCell(cellParent[i]));
+     const joinCell=(a,b)=>{a=findCell(a);b=findCell(b);if(a!==b)cellParent[b]=a;};
+     cells.forEach((c,i)=>{
+       const right=byKey.get(`${c.xi+1},${c.yi}`),above=byKey.get(`${c.xi},${c.yi+1}`);
+       if(right!==undefined)joinCell(i,right);
+       if(above!==undefined)joinCell(i,above);
      });
-     if(!inside.length)continue;
-     // Count distinct vertical and horizontal rules; this rejects open boxes and underlines.
-     boxes.push({left,bottom,right,top,textCount:inside.length,verticalCount:xs.length,horizontalCount:ys.length});
+     const groups=new Map();
+     cells.forEach((c,i)=>{const k=findCell(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);});
+     for(const group of groups.values()){
+       const rowBands=new Set(group.map(c=>c.yi)),colBands=new Set(group.map(c=>c.xi));
+       const textCells=group.filter(c=>c.cellText.length>0);
+       const left=Math.min(...group.map(c=>c.x1)),right=Math.max(...group.map(c=>c.x2));
+       const bottom=Math.min(...group.map(c=>c.y1)),top=Math.max(...group.map(c=>c.y2));
+       if(group.length<4||rowBands.size<2||colBands.size<2||textCells.length<2)continue;
+       if(right-left<45||top-bottom<22||textCells.length/group.length<0.25)continue;
+       boxes.push({left,bottom,right,top,textCount:textCells.reduce((n,c)=>n+c.cellText.length,0),
+         cellCount:group.length,rowCount:rowBands.size,columnCount:colBands.size});
+     }
    }
-   // Remove duplicate/nested candidates produced by separate drawing operators.
-   boxes.sort((a,b)=>(b.right-b.left)*(b.top-b.bottom)-(a.right-a.left)*(a.top-a.bottom));
-   const kept=[];
-   for(const b of boxes){
-     const duplicate=kept.some(k=>b.left>=k.left-3&&b.right<=k.right+3&&b.bottom>=k.bottom-3&&b.top<=k.top+3);
-     if(!duplicate)kept.push(b);
-   }
-   return kept;
+   boxes.sort((a,b)=>b.top-a.top||a.left-b.left);
+   return boxes;
  }
  async function renderCrop(page, box, scale=2){
    const viewport=page.getViewport({scale});
-   const padX=14, padY=12;
+   const padX=2.5, padY=2.5;
    const p1=viewport.convertToViewportPoint(box.left-padX,box.bottom-padY);
    const p2=viewport.convertToViewportPoint(box.right+padX,box.top+padY);
    const x=Math.max(0,Math.floor(Math.min(p1[0],p2[0]))), y=Math.max(0,Math.floor(Math.min(p1[1],p2[1])));

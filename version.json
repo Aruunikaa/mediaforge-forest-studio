@@ -11,7 +11,8 @@
     "Added PDF Table Capture for text-selectable tables with PNG previews and ZIP export.",
     "Fixed PDF.js 6 viewport cropping by using convertToViewportPoint instead of the removed convertToViewportRectangle method.",
     "Tightened PDF Table Capture detection using repeated stable text-column anchors across at least three rows; expanded crop padding to retain table borders and cell edges.",
-    "Reworked PDF Table Capture to detect vector grid rules (horizontal/vertical borders) and require selectable text inside the detected box; removed invalid PDFDocumentProxy.destroy call."
+    "Reworked PDF Table Capture to detect vector grid rules (horizontal/vertical borders) and require selectable text inside the detected box; removed invalid PDFDocumentProxy.destroy call.",
+    "v0.9.0 hotfix 4: detects closed, connected grid cells per drawing component; requires selectable text in multiple cells; keeps separate tables on the same page separate."
   ],
   "features": {
     "smart_regex": "local-basic",
@@ -21,7 +22,7 @@
     "footnote_manager": "local-scan-and-export",
     "toc_manager": "local-epub-nav-editor",
     "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
-    "pdf_table_capture": "local-pdfjs-vector-grid-plus-selectable-text"
+    "pdf_table_capture": "closed-grid-cells-selectable-text-per-component"
   },
   "release_notes": [
     "Added PDF Table Capture: detects table-like text rows from selectable PDF text, renders previews, and exports PNG files locally.",
