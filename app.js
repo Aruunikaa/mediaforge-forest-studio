@@ -604,11 +604,12 @@ render.pdfcapture=()=>{
      if(fn===OPS.constructPath){
        // PDF.js 6 may expose constructPath payload as a structured object
        // rather than a directly iterable typed array. Normalize both shapes.
-       const payload=a[0]||{};
-       const rawOps=Array.isArray(payload)||ArrayBuffer.isView(payload)
-         ? payload
-         : (payload.ops ?? payload.pathOps ?? payload[0] ?? []);
-       const rawCoords=(a[1] ?? payload.args ?? payload.coords ?? payload.pathArgs ?? payload[1] ?? []);
+       // PDF.js operatorList constructPath args are:
+       // [paintOperator, [drawOps, coordinates], minMax].
+       // The first argument is NOT the path-op array.
+       const pathData=a[1]||[];
+       const rawOps=Array.isArray(pathData)?pathData[0]:(pathData.ops??pathData.pathOps??[]);
+       const rawCoords=Array.isArray(pathData)?pathData[1]:(pathData.args??pathData.coords??[]);
        const ops=(Array.isArray(rawOps)||ArrayBuffer.isView(rawOps))?Array.from(rawOps):[];
        const coords=(Array.isArray(rawCoords)||ArrayBuffer.isView(rawCoords))?Array.from(rawCoords):[];
        let k=0;

@@ -107,3 +107,7 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 
 ### v0.9.0 hotfix 1 (same version)
 - Normalizes PDF.js 6 constructPath operator payloads whether supplied as arrays, typed arrays, or structured objects. The app version remains v0.9.0 as requested.
+
+
+### v0.9.0 hotfix 2 (same version)
+- Corrected PDF.js constructPath argument parsing: paint operator is args[0], path drawing operators and coordinates are in args[1]. Version remains v0.9.0.
