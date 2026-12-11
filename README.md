@@ -111,3 +111,9 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 
 ### v0.9.0 hotfix 2 (same version)
 - Corrected PDF.js constructPath argument parsing: paint operator is args[0], path drawing operators and coordinates are in args[1]. Version remains v0.9.0.
+
+
+### v0.9.0 hotfix 3 (same version)
+- Parses PDF.js 6 constructPath interleaved Float32Array path commands and applies the active PDF transformation matrix. Version remains v0.9.0.
+
+- Hotfix 3 also corrects horizontal/vertical segment intersection grouping so grid lines can form a table candidate.

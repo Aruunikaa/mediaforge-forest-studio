@@ -591,45 +591,43 @@ render.pdfcapture=()=>{
      if(![x1,y1,x2,y2].every(Number.isFinite))return;
      const dx=Math.abs(x2-x1),dy=Math.abs(y2-y1);
      if(dx<2&&dy<2)return;
-     // Keep only horizontal/vertical rules. Ignore decorative diagonals.
-     if(dy<=1.4&&dx>=8)segments.push({x1:Math.min(x1,x2),x2:Math.max(x1,x2),y1:(y1+y2)/2,y2:(y1+y2)/2,h:false});
-     else if(dx<=1.4&&dy>=8)segments.push({x1:(x1+x2)/2,x2:(x1+x2)/2,y1:Math.min(y1,y2),y2:Math.max(y1,y2),h:true});
+     if(dy<=1.8&&dx>=8)segments.push({x1:Math.min(x1,x2),x2:Math.max(x1,x2),y1:(y1+y2)/2,y2:(y1+y2)/2,h:false});
+     else if(dx<=1.8&&dy>=8)segments.push({x1:(x1+x2)/2,x2:(x1+x2)/2,y1:Math.min(y1,y2),y2:Math.max(y1,y2),h:true});
    };
-   let path=[],cur=null,sub=null;
-   const move=(x,y)=>{cur={x,y};sub={x,y};};
-   const line=(x,y)=>{if(cur){add(cur.x,cur.y,x,y);cur={x,y};}};
-   const flush=()=>{path=[];cur=null;sub=null;};
+   // PDF.js 6 encodes constructPath as [paintOp, [Float32Array(path commands)], minMax].
+   // The Float32Array is interleaved: command, coordinate(s), next command...
+   let ctm=[1,0,0,1,0,0],stack=[];
+   const transformPoint=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
+   const multiply=(m,n)=>[
+     m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],
+     m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],
+     m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]
+   ];
    for(let i=0;i<operatorList.fnArray.length;i++){
      const fn=operatorList.fnArray[i],a=operatorList.argsArray[i]||[];
+     if(fn===OPS.save){stack.push(ctm.slice());continue;}
+     if(fn===OPS.restore){ctm=stack.pop()||[1,0,0,1,0,0];continue;}
+     if(fn===OPS.transform){if(a.length>=6)ctm=multiply(ctm,a);continue;}
      if(fn===OPS.constructPath){
-       // PDF.js 6 may expose constructPath payload as a structured object
-       // rather than a directly iterable typed array. Normalize both shapes.
-       // PDF.js operatorList constructPath args are:
-       // [paintOperator, [drawOps, coordinates], minMax].
-       // The first argument is NOT the path-op array.
-       const pathData=a[1]||[];
-       const rawOps=Array.isArray(pathData)?pathData[0]:(pathData.ops??pathData.pathOps??[]);
-       const rawCoords=Array.isArray(pathData)?pathData[1]:(pathData.args??pathData.coords??[]);
-       const ops=(Array.isArray(rawOps)||ArrayBuffer.isView(rawOps))?Array.from(rawOps):[];
-       const coords=(Array.isArray(rawCoords)||ArrayBuffer.isView(rawCoords))?Array.from(rawCoords):[];
-       let k=0;
-       for(const op of ops){
-         if(op===0){move(coords[k++],coords[k++]);}
-         else if(op===1){line(coords[k++],coords[k++]);}
-         else if(op===2){ // cubic curve: consume 6 coords, keep endpoint
-           const x1=coords[k++],y1=coords[k++],x2=coords[k++],y2=coords[k++],x=coords[k++],y=coords[k++];
-           if(cur){add(cur.x,cur.y,x,y);cur={x,y};}
-         } else if(op===3){const x1=coords[k++],y1=coords[k++],x=coords[k++],y=coords[k++];if(cur){add(cur.x,cur.y,x,y);cur={x,y};}}
-         else if(op===4){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
+       const raw=a[1]?.[0];
+       if(!raw||(!ArrayBuffer.isView(raw)&&!Array.isArray(raw)))continue;
+       let k=0,cur=null,sub=null;
+       const point=(x,y)=>{const p=transformPoint(x,y);return {x:p[0],y:p[1]};};
+       const move=(x,y)=>{cur=point(x,y);sub={...cur};};
+       const line=(x,y)=>{if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}};
+       while(k<raw.length){
+         const op=raw[k++];
+         if(op===0){move(raw[k++],raw[k++]);}
+         else if(op===1){line(raw[k++],raw[k++]);}
+         else if(op===2){
+           const x1=raw[k++],y1=raw[k++],x2=raw[k++],y2=raw[k++],x=raw[k++],y=raw[k++];
+           if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}
+         } else if(op===3){
+           const x1=raw[k++],y1=raw[k++],x=raw[k++],y=raw[k++];
+           if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}
+         } else if(op===4){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
+         else {break;}
        }
-     } else if(fn===OPS.moveTo){move(a[0],a[1]);}
-     else if(fn===OPS.lineTo){line(a[0],a[1]);}
-     else if(fn===OPS.rectangle){
-       const x=a[0],y=a[1],w=a[2],h=a[3];
-       add(x,y,x+w,y);add(x+w,y,x+w,y+h);add(x+w,y+h,x,y+h);add(x,y+h,x,y);
-     } else if(fn===OPS.closePath){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
-     else if([OPS.stroke,OPS.closeStroke,OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke,OPS.endPath].includes(fn)){
-       flush();
      }
    }
    return segments;
@@ -642,7 +640,7 @@ render.pdfcapture=()=>{
    const intersects=(a,b)=>{
      const av=a.h,bv=b.h;
      if(av===bv)return false;
-     const h=av?a:b,v=av?b:a;
+     const h=av?b:a,v=av?a:b;
      return near(Math.min(h.x1,h.x2),v.x1)&&near(v.x1,Math.max(h.x1,h.x2))&&
        near(Math.min(v.y1,v.y2),h.y1)&&near(h.y1,Math.max(v.y1,v.y2));
    };
