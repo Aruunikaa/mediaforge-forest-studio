@@ -759,14 +759,15 @@ render.pdfcapture=async()=>{
        const similarity=minWidth>0?overlap/minWidth:0;
        const leftDelta=Math.abs(candidate.left-box.left),rightDelta=Math.abs(candidate.right-box.right);
        const gap=candidate.bottom-box.top;
-       if(similarity>=0.78&&leftDelta<=18&&rightDelta<=18&&gap>=-5&&gap<=30){
-         const between=metrics.filter(t=>t.cy<Math.max(candidate.bottom,box.bottom)-2&&t.cy>Math.min(candidate.top,box.top)+2&&
-           t.x1>=Math.min(candidate.left,box.left)-5&&t.x0<=Math.max(candidate.right,box.right)+5);
-         const hasRule=hsomeBridge(segments,candidate,box);
-         // Allow a short title/subheader between panels only when a bridging
-         // horizontal rule confirms the same table structure.
-         if(!between.length||hasRule){target=candidate;break;}
-       }
+       const localText=metrics.filter(t=>t.cy<Math.max(candidate.bottom,box.bottom)+2&&t.cy>Math.min(candidate.top,box.top)-2&&
+         t.x1>=Math.min(candidate.left,box.left)-5&&t.x0<=Math.max(candidate.right,box.right)+5);
+       const hasRule=hsomeBridge(segments,candidate,box);
+       const recurringColumns=localText.length>=4&&cluster(localText.map(t=>t.x0),Math.max(5,localText.reduce((n,t)=>n+t.h,0)/localText.length*.9)).length>=2;
+       // Multi-line indicator/group labels can sit between vector fragments.
+       // Do not treat that text as a reason to split one logical table.
+       const continuation=hasRule||recurringColumns;
+       if(similarity>=0.70&&leftDelta<=24&&rightDelta<=24&&gap>=-8&&gap<=48&&
+          (!localText.length||continuation)){target=candidate;break;}
      }
      if(target){
        target.left=Math.min(target.left,box.left);target.right=Math.max(target.right,box.right);
@@ -781,52 +782,92 @@ render.pdfcapture=async()=>{
        s.y1>Math.min(a.bottom,b.bottom)-4&&s.y1<Math.max(a.top,b.top)+4&&
        Math.min(s.x1,s.x2)<=left&&Math.max(s.x1,s.x2)>=right);
    }
-   // Text-only fallback for incomplete/fragmented grids. It looks for repeated
-   // column starts across several baselines, not merely multiple paragraph lines.
+   // Structural text fallback for report tables with repeated subgroup columns.
+   // It groups wrapped lines into logical rows, then detects recurring indicator /
+   // group / value columns across a contiguous vertical block.
    const fallback=[];
-   if(metrics.length>=9){
+   if(metrics.length>=10){
      const avgH=metrics.reduce((n,t)=>n+t.h,0)/metrics.length;
-     const rows=[];
      const sorted=metrics.slice().sort((a,b)=>b.cy-a.cy||a.x0-b.x0);
+     const baselines=[];
      for(const t of sorted){
-       let row=rows.find(r=>Math.abs(r.cy-t.cy)<=Math.max(2.2,avgH*.42));
-       if(!row){row={cy:t.cy,items:[]};rows.push(row);}
-       row.items.push(t);row.cy=row.items.reduce((n,q)=>n+q.cy,0)/row.items.length;
+       let row=baselines.find(r=>Math.abs(r.cy-t.cy)<=Math.max(2.4,avgH*.48));
+       if(!row){row={cy:t.cy,items:[]};baselines.push(row);}
+       row.items.push(t);
+       row.cy=row.items.reduce((n,q)=>n+q.cy,0)/row.items.length;
      }
-     rows.sort((a,b)=>b.cy-a.cy);
+     baselines.sort((a,b)=>b.cy-a.cy);
+     // Merge adjacent baselines into one logical row when they are close enough
+     // to be wrapped text in the same indicator/subgroup record.
+     const logicalRows=[];
+     for(const line of baselines){
+       const prev=logicalRows[logicalRows.length-1];
+       const gap=prev?prev.cy-line.cy:Infinity;
+       const prevItems=prev?prev.items:[];
+       const currentLeft=Math.min(...line.items.map(t=>t.x0));
+       const prevLeft=prevItems.length?Math.min(...prevItems.map(t=>t.x0)):currentLeft;
+       const closeWrap=prev&&gap<=Math.max(13,avgH*1.9)&&
+         (Math.abs(currentLeft-prevLeft)<=Math.max(24,avgH*3) ||
+          line.items.length<=2 || prevItems.length<=2);
+       if(closeWrap){
+         prev.items.push(...line.items);
+         prev.cy=prev.items.reduce((n,t)=>n+t.cy,0)/prev.items.length;
+         prev.bottom=Math.min(prev.bottom??Infinity,...line.items.map(t=>t.y0));
+         prev.top=Math.max(prev.top??-Infinity,...line.items.map(t=>t.y1));
+       }else{
+         logicalRows.push({cy:line.cy,items:line.items.slice(),
+           bottom:Math.min(...line.items.map(t=>t.y0)),top:Math.max(...line.items.map(t=>t.y1))});
+       }
+     }
+     // A table may contain larger vertical gaps between indicator blocks.
+     // Split only on clearly paragraph-sized gaps, not on ordinary wrapped rows.
      const blocks=[];let block=[];
-     for(const row of rows){
-       if(block.length&&block[block.length-1].cy-row.cy>Math.max(22,avgH*3.8)){
-         if(block.length)blocks.push(block);block=[];
+     for(const row of logicalRows){
+       const prev=block[block.length-1];
+       if(prev&&prev.cy-row.cy>Math.max(42,avgH*5.2)){
+         if(block.length)blocks.push(block);
+         block=[];
        }
        block.push(row);
      }
      if(block.length)blocks.push(block);
+
      for(const rowsBlock of blocks){
        if(rowsBlock.length<4)continue;
        const items=rowsBlock.flatMap(r=>r.items);
-       if(items.length<10)continue;
-       const tol=Math.max(5,avgH*.85);
+       if(items.length<12)continue;
+       const tol=Math.max(6,avgH*.95);
        const anchors=cluster(items.map(t=>t.x0),tol);
-       const supported=anchors.map(x=>({x,rows:new Set(rowsBlock.filter(r=>r.items.some(t=>Math.abs(t.x0-x)<=tol)).map(r=>r))}))
-         .filter(a=>a.rows.size>=Math.max(3,Math.ceil(rowsBlock.length*.42)));
+       const supported=anchors.map(x=>({
+         x,
+         rows:new Set(rowsBlock.filter(r=>r.items.some(t=>Math.abs(t.x0-x)<=tol)).map(r=>r))
+       })).filter(a=>a.rows.size>=Math.max(3,Math.ceil(rowsBlock.length*.30)));
        if(supported.length<3)continue;
-       // Each row should contribute multiple separated columns. This excludes
-       // ordinary prose, whose wrapped lines usually share one left edge.
+
+       // Each logical row needs at least two separated column regions, while
+       // repeated subgroup labels (e.g. All companies / Exporters / Non-exporters)
+       // are allowed to occupy the same second-column anchor on consecutive rows.
        const multiRows=rowsBlock.filter(r=>{
          const hits=supported.filter(a=>r.items.some(t=>Math.abs(t.x0-a.x)<=tol));
-         return hits.length>=2;
+         const distinct=hits.map(a=>a.x).filter((x,i,arr)=>i===0||x-arr[i-1]>Math.max(18,avgH*2));
+         return distinct.length>=2;
        }).length;
-       if(multiRows<Math.max(3,Math.ceil(rowsBlock.length*.45)))continue;
+       if(multiRows<Math.max(3,Math.ceil(rowsBlock.length*.38)))continue;
+
        const left=Math.min(...items.map(t=>t.x0)),right=Math.max(...items.map(t=>t.x1));
        const bottom=Math.min(...items.map(t=>t.y0)),top=Math.max(...items.map(t=>t.y1));
-       if(right-left<80||top-bottom<28)continue;
-       // Require recurring column anchors and substantial text spread.
-       const distinctRowCounts=rowsBlock.map(r=>r.items.length);
-       if(Math.max(...distinctRowCounts)<3)continue;
-       fallback.push({left:left-2,right:right+2,bottom:bottom-2,top:top+2,
+       if(right-left<100||top-bottom<42)continue;
+       const rowSupport=rowsBlock.filter(r=>r.items.length>=2).length;
+       if(rowSupport<Math.max(3,Math.ceil(rowsBlock.length*.45)))continue;
+
+       // Reject prose-like blocks: table rows have recurring x anchors and
+       // meaningful horizontal spread beyond a single paragraph column.
+       const sortedAnchors=supported.map(a=>a.x).sort((a,b)=>a-b);
+       const separated=sortedAnchors.filter((x,i)=>i===0||x-sortedAnchors[i-1]>=Math.max(22,avgH*2)).length;
+       if(separated<3)continue;
+       fallback.push({left:left-3,right:right+3,bottom:bottom-3,top:top+3,
          textCount:items.length,cellCount:items.length,rowCount:rowsBlock.length,
-         columnCount:supported.length,source:'text-alignment'});
+         columnCount:separated,source:'text-structure'});
      }
    }
    // Merge duplicate vector/text candidates, but never fuse distant tables.
