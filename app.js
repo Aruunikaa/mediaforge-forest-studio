@@ -575,13 +575,13 @@ if(updateButton) updateButton.addEventListener('click',async()=>{
 // render detected regions from the original PDF page, and export PNG previews.
 render.pdfcapture=async()=>{
  content.innerHTML=`<section class="panel">
- <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Hanya menangkap tabel bergaris kotak yang memiliki teks selectable. Tabel gambar/scan dan teks biasa dilewati.</p></div></div>
+ <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Menggabungkan struktur garis vektor dan pola kolom teks sejajar. Tabel gambar/scan tanpa teks selectable tetap tidak terdeteksi otomatis.</p></div></div>
  <label class="field"><span>PDF source</span><input class="input" id="tablePdf" type="file" accept=".pdf,application/pdf"></label>
- <div class="row"><button class="btn primary" id="scanTables">Detect selectable tables</button><button class="btn" id="addManualTable">+ Add manual table</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
- <div class="warning" style="margin-top:12px">Deteksi memakai garis vektor horizontal/vertikal PDF, termasuk path fill/eoFill, dan teks selectable. Tabel gambar/scan tanpa teks dilewati.</div><p class="hint" id="tableDebug">Debug: belum ada pemindaian.</p>
+ <div class="row"><label class="field" style="max-width:190px"><span>Page range (optional)</span><input class="input" id="tablePageRange" type="text" placeholder="130-180 atau kosong"></label><button class="btn primary" id="scanTables">Detect tables</button><button class="btn" id="addManualTable">+ Add manual table</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
+ <div class="warning" style="margin-top:12px">Deteksi menggabungkan garis vektor, kolom teks sejajar, dan struktur tabel bertingkat. Untuk tabel scan/gambar atau kandidat yang terlewat, gunakan + Add manual table lalu gambar area tabel di preview halaman.</div><p class="hint" id="tableDebug">Debug: belum ada pemindaian.</p>
  </section>
  <section class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><div><h3>Detected tables</h3><p class="hint" id="tableSummary">Belum ada hasil.</p></div><button class="btn" id="downloadAllTables" disabled>Download all PNG</button></div><div id="tableResults" class="grid"></div></section>`;
- const fileInput=$('#tablePdf'), scan=$('#scanTables'), manual=$('#addManualTable'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables'), debug=$('#tableDebug');
+ const fileInput=$('#tablePdf'), scan=$('#scanTables'), manual=$('#addManualTable'), pageRangeInput=$('#tablePageRange'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables'), debug=$('#tableDebug');
  let captures=[];
  let activePdfTask=null;
  const safeName=s=>String(s||'table').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'table';
@@ -910,27 +910,50 @@ render.pdfcapture=async()=>{
    const file=fileInput.files?.[0];if(!file){toast('Pilih PDF dulu.');return;}
    const pageNo=Number(prompt('Nomor halaman PDF untuk tabel manual:','1'));
    if(!Number.isInteger(pageNo)||pageNo<1){toast('Nomor halaman tidak valid.');return;}
-   const raw=prompt('Masukkan koordinat PDF: left,right,bottom,top\nContoh: 50,550,120,420');
-   if(!raw)return;
-   const values=raw.split(',').map(v=>Number(v.trim()));
-   if(values.length!==4||!values.every(Number.isFinite)){toast('Format koordinat tidak valid.');return;}
-   let task;
+   let task,overlay;
    try{
-     manual.disabled=true;status.textContent='Membuat capture manual…';
+     manual.disabled=true;status.textContent='Membuka preview halaman…';
      const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
      pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
      task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
      const pdf=await task.promise;
      if(pageNo>pdf.numPages)throw new Error('Nomor halaman melebihi jumlah halaman PDF.');
-     const page=await pdf.getPage(pageNo);
-     const bounds={left:values[0],right:values[1],bottom:values[2],top:values[3]};
-     const rendered=await renderCrop(page,bounds);
-     const item={page:pageNo,index:captures.filter(c=>c.page===pageNo).length+1,blob:rendered.blob,url:URL.createObjectURL(rendered.blob),width:rendered.width,height:rendered.height,bounds,manual:true};
-     captures.push(item);
-     const card=document.createElement('article');card.className='table-capture-card';
-     card.innerHTML=`<div class="row" style="justify-content:space-between"><b>Page ${item.page} · Manual table</b><small>${item.width} × ${item.height}px</small></div><img alt="Manual table capture" src="${item.url}" style="display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:10px 0"><button class="btn" data-save>Download PNG</button>`;
-     card.querySelector('[data-save]').onclick=()=>download(item.blob,`${safeName(file.name.replace(/\.pdf$/i,''))}_page-${item.page}_manual-table-${item.index}.png`);
-     results.appendChild(card);all.disabled=false;summary.textContent=`${captures.length} tabel tersedia (termasuk pilihan manual).`;status.textContent='Capture manual berhasil.';
+     const page=await pdf.getPage(pageNo),previewScale=1.15,viewport=page.getViewport({scale:previewScale});
+     overlay=document.createElement('div');overlay.className='mf-table-editor-overlay';
+     overlay.innerHTML=`<section class="panel mf-table-editor"><div class="row" style="justify-content:space-between"><div><h3>Add manual table · Page ${pageNo}</h3><p class="hint">Tarik kotak mengelilingi seluruh tabel pada halaman PDF.</p></div><button class="btn" data-close>Close</button></div><div class="mf-table-editor-scroll"><div class="mf-table-editor-stage"><canvas class="mf-table-page"></canvas><canvas class="mf-table-selection"></canvas></div></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-capture>Capture table · 3×</button></div><p class="hint" data-editor-status>Belum ada area dipilih.</p></section>`;
+     document.body.appendChild(overlay);
+     const close=()=>{overlay?.remove();overlay=null;};
+     overlay.querySelector('[data-close]').onclick=close;
+     const pageCanvas=overlay.querySelector('.mf-table-page'),selection=overlay.querySelector('.mf-table-selection');
+     pageCanvas.width=Math.ceil(viewport.width);pageCanvas.height=Math.ceil(viewport.height);
+     selection.width=pageCanvas.width;selection.height=pageCanvas.height;
+     const pageCtx=pageCanvas.getContext('2d',{alpha:false});pageCtx.fillStyle='#fff';pageCtx.fillRect(0,0,pageCanvas.width,pageCanvas.height);
+     await page.render({canvasContext:pageCtx,viewport,background:'#fff'}).promise;
+     const ctx=selection.getContext('2d');let start=null,rect=null;
+     const draw=()=>{ctx.clearRect(0,0,selection.width,selection.height);if(!rect)return;ctx.fillStyle='rgba(35,75,56,.12)';ctx.fillRect(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);ctx.strokeStyle='#d93636';ctx.lineWidth=2;ctx.strokeRect(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);};
+     const point=e=>{const r=selection.getBoundingClientRect();return{x:(e.clientX-r.left)*selection.width/r.width,y:(e.clientY-r.top)*selection.height/r.height};};
+     selection.onpointerdown=e=>{selection.setPointerCapture(e.pointerId);start=point(e);rect={left:start.x,top:start.y,right:start.x,bottom:start.y};draw();};
+     selection.onpointermove=e=>{if(!start)return;const p=point(e);rect={left:Math.min(start.x,p.x),top:Math.min(start.y,p.y),right:Math.max(start.x,p.x),bottom:Math.max(start.y,p.y)};draw();};
+     selection.onpointerup=()=>{start=null;overlay.querySelector('[data-editor-status]').textContent=rect?'Area dipilih.':'Belum ada area dipilih.';};
+     overlay.querySelector('[data-capture]').onclick=async()=>{
+       try{
+         if(!rect||rect.right-rect.left<8||rect.bottom-rect.top<8)throw Error('Gambar kotak area tabel terlebih dahulu.');
+         const bounds=captureModule.viewportRectToPdfBounds(viewport,rect);
+         const rendered=await captureModule.capturePdfTable({page,bounds,scale:3,format:'image/png',padding:2});
+         const index=captures.filter(c=>c.page===pageNo).length+1;
+         const item={page:pageNo,index,blob:rendered.blob,url:URL.createObjectURL(rendered.blob),width:rendered.width,height:rendered.height,bounds:{...bounds},detectedBounds:{...bounds},pdfPage:page,manual:true};
+         item.filename=`${safeName(file.name.replace(/\.pdf$/i,''))}_page-${item.page}_table-${item.index}.png`;
+         captures.push(item);
+         const card=document.createElement('article');card.className='table-capture-card';
+         card.innerHTML=`<div class="row" style="justify-content:space-between"><b>Page ${item.page} · Manual table ${item.index}</b><small data-meta>${item.width} × ${item.height}px</small></div><img alt="Manual table capture" src="${item.url}" style="display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:10px 0"><div class="row"><button class="btn" data-edit>Correct bounds</button><button class="btn" data-save>Download PNG</button></div>`;
+         item.preview=card.querySelector('img');item.meta=card.querySelector('[data-meta]');item.saveButton=card.querySelector('[data-save]');
+         item.saveButton.onclick=()=>download(item.blob,item.filename);
+         card.querySelector('[data-edit]').onclick=()=>openBoundsEditor(item);
+         results.appendChild(card);all.disabled=false;
+         summary.textContent=`${captures.length} tabel tersedia (termasuk pilihan manual).`;
+         status.textContent='Capture manual berhasil.';close();
+       }catch(e){overlay.querySelector('[data-editor-status]').textContent=e.message;}
+     };
    }catch(e){console.error(e);status.textContent='Capture manual gagal: '+e.message;toast(e.message);}
    finally{manual.disabled=false;if(task)try{await task.destroy();}catch{}}
  };
@@ -944,7 +967,15 @@ render.pdfcapture=async()=>{
      pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
      loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
      const pdf=await loadingTask.promise;activePdfTask=loadingTask;let found=0, selectable=0;
-     for(let n=1;n<=pdf.numPages;n++){
+     const rangeText=String(pageRangeInput.value||'').trim();
+     let startPage=1,endPage=pdf.numPages;
+     if(rangeText){
+       const match=rangeText.match(/^(\d+)\s*-\s*(\d+)$/);
+       if(!match)throw new Error('Format rentang halaman harus seperti 130-180.');
+       startPage=Number(match[1]);endPage=Number(match[2]);
+       if(startPage<1||endPage<startPage||endPage>pdf.numPages)throw new Error(`Rentang halaman tidak valid. PDF memiliki ${pdf.numPages} halaman.`);
+     }
+     for(let n=startPage;n<=endPage;n++){
        status.textContent=`Memindai halaman ${n} dari ${pdf.numPages}…`;
        const page=await pdf.getPage(n),tc=await page.getTextContent();
        const textItems=tc.items.filter(i=>typeof i.str==='string'&&i.str.trim());
@@ -963,7 +994,7 @@ render.pdfcapture=async()=>{
        }
      }
      status.textContent=`Selesai. ${found} kandidat tabel ditemukan.`;
-     summary.textContent=`${found} tabel terdeteksi · ${selectable} halaman memiliki teks selectable · ${pdf.numPages} total halaman.`;
+     summary.textContent=`${found} tabel terdeteksi · ${selectable} halaman memiliki teks selectable · halaman ${startPage}-${endPage} dipindai dari ${pdf.numPages}.`;
      if(!found)results.innerHTML='<p class="hint">Tidak ditemukan struktur tabel berbasis teks. Tabel gambar/scan memang dilewati.</p>';
      captures.forEach((item,i)=>{
        const card=document.createElement('article');card.className='table-capture-card';
