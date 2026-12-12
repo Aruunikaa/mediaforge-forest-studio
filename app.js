@@ -577,11 +577,11 @@ render.pdfcapture=async()=>{
  content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Menggabungkan struktur garis vektor dan pola kolom teks sejajar. Tabel gambar/scan tanpa teks selectable tetap tidak terdeteksi otomatis.</p></div></div>
  <label class="field"><span>PDF source</span><input class="input" id="tablePdf" type="file" accept=".pdf,application/pdf"></label>
- <div class="row"><label class="field" style="max-width:190px"><span>Page range (optional)</span><input class="input" id="tablePageRange" type="text" placeholder="130-180 atau kosong"></label><button class="btn primary" id="scanTables">Detect tables</button><button class="btn" id="addManualTable">+ Add manual table</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
+ <div class="row"><label class="field" style="max-width:190px"><span>Page range (optional)</span><input class="input" id="tablePageRange" type="text" placeholder="130-180 atau kosong"></label><label class="field" style="max-width:150px"><span>Detection sensitivity</span><select class="input" id="tableSensitivity"><option value="normal">Normal</option><option value="relaxed">Relaxed</option></select></label><button class="btn primary" id="scanTables">Detect tables</button><button class="btn" id="addManualTable">+ Add manual table</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
  <div class="warning" style="margin-top:12px">Deteksi menggabungkan garis vektor, kolom teks sejajar, dan struktur tabel bertingkat. Untuk tabel scan/gambar atau kandidat yang terlewat, gunakan + Add manual table lalu gambar area tabel di preview halaman.</div><p class="hint" id="tableDebug">Debug: belum ada pemindaian.</p>
  </section>
  <section class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><div><h3>Detected tables</h3><p class="hint" id="tableSummary">Belum ada hasil.</p></div><button class="btn" id="downloadAllTables" disabled>Download all PNG</button></div><div id="tableResults" class="grid"></div></section>`;
- const fileInput=$('#tablePdf'), scan=$('#scanTables'), manual=$('#addManualTable'), pageRangeInput=$('#tablePageRange'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables'), debug=$('#tableDebug');
+ const fileInput=$('#tablePdf'), scan=$('#scanTables'), manual=$('#addManualTable'), pageRangeInput=$('#tablePageRange'), sensitivityInput=$('#tableSensitivity'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables'), debug=$('#tableDebug');
  let captures=[];
  let activePdfTask=null;
  const safeName=s=>String(s||'table').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'table';
@@ -646,8 +646,9 @@ render.pdfcapture=async()=>{
    }
    return segments;
  }
- function detectGridTables(segments,textItems){
-   const EPS=3.5, JOIN_GAP=8;
+ function detectGridTables(segments,textItems,sensitivity='normal'){
+   const relaxed=sensitivity==='relaxed';
+   const EPS=relaxed?6.5:3.5, JOIN_GAP=relaxed?18:8;
    const cleanText=(textItems||[]).filter(t=>String(t.str||'').trim());
    const metrics=cleanText.map(t=>{
      const tr=t.transform||[],x=Number(tr[4])||0,y=Number(tr[5])||0;
@@ -743,7 +744,7 @@ render.pdfcapture=async()=>{
        // merged header/subheader cells. Geometry + multiple populated cells
        // are enough; retain minimum width/height and at least 2 row/col bands.
        if(group.length<3||rowBands.size<2||colBands.size<2||populated.length<2)continue;
-       if(right-left<38||top-bottom<18||coverage<0.10)continue;
+       if(right-left<(relaxed?24:38)||top-bottom<(relaxed?12:18)||coverage<(relaxed?0.045:0.10))continue;
        const textCount=populated.reduce((n,c)=>n+c.cellText.length,0);
        boxes.push({left,bottom,right,top,textCount,cellCount:group.length,rowCount:rowBands.size,columnCount:colBands.size,source:'vector'});
      }
@@ -833,16 +834,16 @@ render.pdfcapture=async()=>{
      if(block.length)blocks.push(block);
 
      for(const rowsBlock of blocks){
-       if(rowsBlock.length<4)continue;
+       if(rowsBlock.length<(relaxed?3:4))continue;
        const items=rowsBlock.flatMap(r=>r.items);
-       if(items.length<12)continue;
+       if(items.length<(relaxed?7:12))continue;
        const tol=Math.max(6,avgH*.95);
        const anchors=cluster(items.map(t=>t.x0),tol);
        const supported=anchors.map(x=>({
          x,
          rows:new Set(rowsBlock.filter(r=>r.items.some(t=>Math.abs(t.x0-x)<=tol)).map(r=>r))
        })).filter(a=>a.rows.size>=Math.max(3,Math.ceil(rowsBlock.length*.30)));
-       if(supported.length<3)continue;
+       if(supported.length<(relaxed?2:3))continue;
 
        // Each logical row needs at least two separated column regions, while
        // repeated subgroup labels (e.g. All companies / Exporters / Non-exporters)
@@ -856,7 +857,7 @@ render.pdfcapture=async()=>{
 
        const left=Math.min(...items.map(t=>t.x0)),right=Math.max(...items.map(t=>t.x1));
        const bottom=Math.min(...items.map(t=>t.y0)),top=Math.max(...items.map(t=>t.y1));
-       if(right-left<100||top-bottom<42)continue;
+       if(right-left<(relaxed?65:100)||top-bottom<(relaxed?28:42))continue;
        const rowSupport=rowsBlock.filter(r=>r.items.length>=2).length;
        if(rowSupport<Math.max(3,Math.ceil(rowsBlock.length*.45)))continue;
 
@@ -864,7 +865,7 @@ render.pdfcapture=async()=>{
        // meaningful horizontal spread beyond a single paragraph column.
        const sortedAnchors=supported.map(a=>a.x).sort((a,b)=>a-b);
        const separated=sortedAnchors.filter((x,i)=>i===0||x-sortedAnchors[i-1]>=Math.max(22,avgH*2)).length;
-       if(separated<3)continue;
+       if(separated<(relaxed?2:3))continue;
        fallback.push({left:left-3,right:right+3,bottom:bottom-3,top:top+3,
          textCount:items.length,cellCount:items.length,rowCount:rowsBlock.length,
          columnCount:separated,source:'text-structure'});
@@ -885,6 +886,28 @@ render.pdfcapture=async()=>{
    return all;
  }
  const captureModule=await import('./table-capture.js');
+ async function detectPixelTable(page){
+   const scale=.72,viewport=page.getViewport({scale});
+   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+   try{
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+     await page.render({canvasContext:ctx,viewport,background:'#fff'}).promise;
+     const {data,width,height}=ctx.getImageData(0,0,canvas.width,canvas.height);
+     const rows=new Uint32Array(height),cols=new Uint32Array(width);
+     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+       const k=(y*width+x)*4,lum=data[k]*.299+data[k+1]*.587+data[k+2]*.114;
+       if(lum<175){rows[y]++;cols[x]++;}
+     }
+     const runs=(a,min)=>{const out=[];let s=-1;for(let i=0;i<a.length;i++){if(a[i]>=min){if(s<0)s=i;}else if(s>=0){if(i-s>=2)out.push([s,i-1]);s=-1;}}if(s>=0&&a.length-s>=2)out.push([s,a.length-1]);return out;};
+     const hr=runs(rows,Math.max(10,Math.floor(width*.12))),vr=runs(cols,Math.max(8,Math.floor(height*.10)));
+     if(hr.length<3||vr.length<2)return null;
+     const rect={left:Math.max(0,vr[0][0]-5)/scale,top:Math.max(0,hr[0][0]-5)/scale,
+       right:Math.min(width-1,vr[vr.length-1][1]+5)/scale,bottom:Math.min(height-1,hr[hr.length-1][1]+5)/scale};
+     if(rect.right-rect.left<90||rect.bottom-rect.top<35)return null;
+     return {...captureModule.viewportRectToPdfBounds(viewport,rect),source:'pixel-fallback'};
+   }finally{canvas.width=1;canvas.height=1;}
+ }
  async function renderCrop(page,box){return captureModule.capturePdfTable({page,bounds:box,scale:3,format:'image/png',padding:2});}
  async function openBoundsEditor(item){
    const pdfPage=item.pdfPage, previewScale=1.15, viewport=pdfPage.getViewport({scale:previewScale});
@@ -966,7 +989,7 @@ render.pdfcapture=async()=>{
      const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
      pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
      loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
-     const pdf=await loadingTask.promise;activePdfTask=loadingTask;let found=0, selectable=0;
+     const pdf=await loadingTask.promise;activePdfTask=loadingTask;let found=0, selectable=0, zeroCandidatePages=[];
      const rangeText=String(pageRangeInput.value||'').trim();
      let startPage=1,endPage=pdf.numPages;
      if(rangeText){
@@ -982,9 +1005,13 @@ render.pdfcapture=async()=>{
        if(textItems.length)selectable++;
        const opList=await page.getOperatorList();
        const rules=collectGridSegments(opList,pdfjs);
-       const boxes=detectGridTables(rules,textItems);
+       const sensitivity=sensitivityInput?.value||'normal';
+       let boxes=detectGridTables(rules,textItems,'normal'),usedRelaxed=false,pixelFallback=false;
+       if(!boxes.length&&sensitivity==='relaxed'){boxes=detectGridTables(rules,textItems,'relaxed');usedRelaxed=boxes.length>0;}
+       if(!boxes.length){const pixelBox=await detectPixelTable(page);if(pixelBox){boxes=[pixelBox];pixelFallback=true;}}
        const horizontal=rules.filter(s=>!s.h).length,vertical=rules.filter(s=>s.h).length;
-       if(debug)debug.textContent=`Debug halaman ${n}: ${horizontal} segmen horizontal · ${vertical} segmen vertikal · ${boxes.length} kandidat kotak.`;
+       if(!boxes.length&&(horizontal>0||textItems.length>0))zeroCandidatePages.push({page:n,horizontal,vertical,text:textItems.length});
+       if(debug)debug.textContent=`Debug halaman ${n}: ${horizontal} segmen horizontal · ${vertical} segmen vertikal · ${boxes.length} kandidat kotak${usedRelaxed?' · Relaxed':''}${pixelFallback?' · Pixel fallback':''}.`;
        for(let j=0;j<boxes.length;j++){
          const rendered=await renderCrop(page,boxes[j]);
          const blob=rendered.blob;
@@ -995,6 +1022,9 @@ render.pdfcapture=async()=>{
      }
      status.textContent=`Selesai. ${found} kandidat tabel ditemukan.`;
      summary.textContent=`${found} tabel terdeteksi · ${selectable} halaman memiliki teks selectable · halaman ${startPage}-${endPage} dipindai dari ${pdf.numPages}.`;
+     debug.textContent=zeroCandidatePages.length
+       ? `Halaman dengan garis/teks tetapi 0 kandidat: ${zeroCandidatePages.map(p=>`Hal. ${p.page} (${p.horizontal} H, ${p.vertical} V, ${p.text} teks)`).join(' | ')}`
+       : 'Tidak ada halaman berisi segmen garis/teks yang berakhir dengan 0 kandidat.';
      if(!found)results.innerHTML='<p class="hint">Tidak ditemukan struktur tabel berbasis teks. Tabel gambar/scan memang dilewati.</p>';
      captures.forEach((item,i)=>{
        const card=document.createElement('article');card.className='table-capture-card';
