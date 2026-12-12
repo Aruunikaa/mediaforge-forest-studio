@@ -577,65 +577,71 @@ render.pdfcapture=async()=>{
  content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Hanya menangkap tabel bergaris kotak yang memiliki teks selectable. Tabel gambar/scan dan teks biasa dilewati.</p></div></div>
  <label class="field"><span>PDF source</span><input class="input" id="tablePdf" type="file" accept=".pdf,application/pdf"></label>
- <div class="row"><button class="btn primary" id="scanTables">Detect selectable tables</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
- <div class="warning" style="margin-top:12px">Deteksi memakai garis vektor horizontal/vertikal PDF dan memeriksa apakah area kotak berisi teks selectable. Tabel gambar/scan tanpa teks dilewati.</div>
+ <div class="row"><button class="btn primary" id="scanTables">Detect selectable tables</button><button class="btn" id="addManualTable">+ Add manual table</button><span class="hint" id="tableStatus">Pilih PDF untuk mulai mendeteksi.</span></div>
+ <div class="warning" style="margin-top:12px">Deteksi memakai garis vektor horizontal/vertikal PDF, termasuk path fill/eoFill, dan teks selectable. Tabel gambar/scan tanpa teks dilewati.</div><p class="hint" id="tableDebug">Debug: belum ada pemindaian.</p>
  </section>
  <section class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between"><div><h3>Detected tables</h3><p class="hint" id="tableSummary">Belum ada hasil.</p></div><button class="btn" id="downloadAllTables" disabled>Download all PNG</button></div><div id="tableResults" class="grid"></div></section>`;
- const fileInput=$('#tablePdf'), scan=$('#scanTables'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables');
+ const fileInput=$('#tablePdf'), scan=$('#scanTables'), manual=$('#addManualTable'), status=$('#tableStatus'), results=$('#tableResults'), summary=$('#tableSummary'), all=$('#downloadAllTables'), debug=$('#tableDebug');
  let captures=[];
  let activePdfTask=null;
  const safeName=s=>String(s||'table').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'table';
  const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);};
  function collectGridSegments(operatorList,pdfjs){
    const OPS=pdfjs.OPS, segments=[];
-   const add=(x1,y1,x2,y2)=>{
+   const add=(x1,y1,x2,y2,source='path')=>{
      if(![x1,y1,x2,y2].every(Number.isFinite))return;
      const dx=Math.abs(x2-x1),dy=Math.abs(y2-y1);
-     if(dx<2&&dy<2)return;
-     if(dy<=1.8&&dx>=8)segments.push({x1:Math.min(x1,x2),x2:Math.max(x1,x2),y1:(y1+y2)/2,y2:(y1+y2)/2,h:false});
-     else if(dx<=1.8&&dy>=8)segments.push({x1:(x1+x2)/2,x2:(x1+x2)/2,y1:Math.min(y1,y2),y2:Math.max(y1,y2),h:true});
+     // Thin filled rectangles and stroked rules are both represented as edges.
+     if(dy<=2.8&&dx>=7)segments.push({x1:Math.min(x1,x2),x2:Math.max(x1,x2),y1:(y1+y2)/2,y2:(y1+y2)/2,h:false,source});
+     else if(dx<=2.8&&dy>=7)segments.push({x1:(x1+x2)/2,x2:(x1+x2)/2,y1:Math.min(y1,y2),y2:Math.max(y1,y2),h:true,source});
    };
-   // PDF.js 6 encodes constructPath as [paintOp, [Float32Array(path commands)], minMax].
-   // The Float32Array is interleaved: command, coordinate(s), next command...
    let ctm=[1,0,0,1,0,0],stack=[];
-   const transformPoint=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
    const multiply=(m,n)=>[
      m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],
      m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],
      m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]
    ];
+   const point=(x,y)=>({x:ctm[0]*x+ctm[2]*y+ctm[4],y:ctm[1]*x+ctm[3]*y+ctm[5]});
+   const readPath=(raw,paint='stroke')=>{
+     if(!raw||(!ArrayBuffer.isView(raw)&&!Array.isArray(raw)))return;
+     let k=0,cur=null,sub=null,edges=[];
+     const push=(a,b)=>{if(a&&b)edges.push([a,b]);};
+     while(k<raw.length){
+       const op=raw[k++];
+       if(op===0){cur=point(raw[k++],raw[k++]);sub={...cur};}
+       else if(op===1){const p=point(raw[k++],raw[k++]);push(cur,p);cur=p;}
+       else if(op===2){const x1=raw[k++],y1=raw[k++],x2=raw[k++],y2=raw[k++],x=raw[k++],y=raw[k++];const p=point(x,y);push(cur,p);cur=p;}
+       else if(op===3){raw[k++];raw[k++];const x=raw[k++],y=raw[k++],p=point(x,y);push(cur,p);cur=p;}
+       else if(op===4){push(cur,sub);cur=sub;}
+       else if(op===5){
+         const x=raw[k++],y=raw[k++],w=raw[k++],h=raw[k++];
+         const p1=point(x,y),p2=point(x+w,y),p3=point(x+w,y+h),p4=point(x,y+h);
+         push(p1,p2);push(p2,p3);push(p3,p4);push(p4,p1);cur=p1;sub=p1;
+       } else break;
+     }
+     // Fill/even-odd-fill paths often encode grid cells as thin filled rectangles.
+     // Close subpaths for fill paints, but ignore broad filled backgrounds later.
+     if(paint==='fill'||paint==='eoFill'||paint==='fillStroke'||paint==='eoFillStroke')push(cur,sub);
+     for(const [a,b] of edges)add(a.x,a.y,b.x,b.y,paint);
+   };
    for(let i=0;i<operatorList.fnArray.length;i++){
      const fn=operatorList.fnArray[i],a=operatorList.argsArray[i]||[];
      if(fn===OPS.save){stack.push(ctm.slice());continue;}
      if(fn===OPS.restore){ctm=stack.pop()||[1,0,0,1,0,0];continue;}
      if(fn===OPS.transform){if(a.length>=6)ctm=multiply(ctm,a);continue;}
      if(fn===OPS.constructPath){
+       const paintCode=a[0];
+       const paintName=paintCode===OPS.fill?'fill':paintCode===OPS.eoFill?'eoFill':
+         paintCode===OPS.fillStroke?'fillStroke':paintCode===OPS.eoFillStroke?'eoFillStroke':'stroke';
        const raw=a[1]?.[0];
-       if(!raw||(!ArrayBuffer.isView(raw)&&!Array.isArray(raw)))continue;
-       let k=0,cur=null,sub=null;
-       const point=(x,y)=>{const p=transformPoint(x,y);return {x:p[0],y:p[1]};};
-       const move=(x,y)=>{cur=point(x,y);sub={...cur};};
-       const line=(x,y)=>{if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}};
-       while(k<raw.length){
-         const op=raw[k++];
-         if(op===0){move(raw[k++],raw[k++]);}
-         else if(op===1){line(raw[k++],raw[k++]);}
-         else if(op===2){
-           const x1=raw[k++],y1=raw[k++],x2=raw[k++],y2=raw[k++],x=raw[k++],y=raw[k++];
-           if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}
-         } else if(op===3){
-           const x1=raw[k++],y1=raw[k++],x=raw[k++],y=raw[k++];
-           if(cur){const p=point(x,y);add(cur.x,cur.y,p.x,p.y);cur=p;}
-         } else if(op===4){if(cur&&sub)add(cur.x,cur.y,sub.x,sub.y);cur=sub;}
-         else if(op===5){
-           const x=raw[k++],y=raw[k++],w=raw[k++],h=raw[k++];
-           const p1=point(x,y),p2=point(x+w,y),p3=point(x+w,y+h),p4=point(x,y+h);
-           add(p1.x,p1.y,p2.x,p2.y);add(p2.x,p2.y,p3.x,p3.y);
-           add(p3.x,p3.y,p4.x,p4.y);add(p4.x,p4.y,p1.x,p1.y);
-           cur={...p1};sub={...p1};
-         }
-         else {break;}
-       }
+       readPath(raw,paintName.toLowerCase());
+       continue;
+     }
+     // Some PDF.js versions expose rectangle as a direct operator.
+     if(OPS.rectangle!==undefined&&fn===OPS.rectangle&&a.length>=4){
+       const [x,y,w,h]=a,p1=point(x,y),p2=point(x+w,y),p3=point(x+w,y+h),p4=point(x,y+h);
+       add(p1.x,p1.y,p2.x,p2.y,'rectangle');add(p2.x,p2.y,p3.x,p3.y,'rectangle');
+       add(p3.x,p3.y,p4.x,p4.y,'rectangle');add(p4.x,p4.y,p1.x,p1.y,'rectangle');
      }
    }
    return segments;
@@ -798,6 +804,34 @@ render.pdfcapture=async()=>{
    overlay.querySelector('[data-reset]').onclick=()=>{rect=captureModule.pdfBoundsToViewportRect(viewport,item.detectedBounds);draw();};
    overlay.querySelector('[data-apply]').onclick=async()=>{try{if(!rect||rect.right-rect.left<4||rect.bottom-rect.top<4)throw Error('Pilih area tabel yang lebih besar.');const bounds=captureModule.viewportRectToPdfBounds(viewport,rect);const result=await renderCrop(pdfPage,bounds);item.bounds=bounds;item.blob=result.blob;item.width=result.width;item.height=result.height;item.url&&URL.revokeObjectURL(item.url);item.url=URL.createObjectURL(item.blob);item.preview.src=item.url;item.meta.textContent=`${item.width} × ${item.height}px · corrected`;item.saveButton.onclick=()=>download(item.blob,item.filename);overlay.querySelector('[data-editor-status]').textContent='Bounding box diperbarui.';setTimeout(close,350);}catch(e){overlay.querySelector('[data-editor-status]').textContent=e.message;}};
  }
+ manual.onclick=async()=>{
+   const file=fileInput.files?.[0];if(!file){toast('Pilih PDF dulu.');return;}
+   const pageNo=Number(prompt('Nomor halaman PDF untuk tabel manual:','1'));
+   if(!Number.isInteger(pageNo)||pageNo<1){toast('Nomor halaman tidak valid.');return;}
+   const raw=prompt('Masukkan koordinat PDF: left,right,bottom,top\nContoh: 50,550,120,420');
+   if(!raw)return;
+   const values=raw.split(',').map(v=>Number(v.trim()));
+   if(values.length!==4||!values.every(Number.isFinite)){toast('Format koordinat tidak valid.');return;}
+   let task;
+   try{
+     manual.disabled=true;status.textContent='Membuat capture manual…';
+     const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
+     pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
+     task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
+     const pdf=await task.promise;
+     if(pageNo>pdf.numPages)throw new Error('Nomor halaman melebihi jumlah halaman PDF.');
+     const page=await pdf.getPage(pageNo);
+     const bounds={left:values[0],right:values[1],bottom:values[2],top:values[3]};
+     const rendered=await renderCrop(page,bounds);
+     const item={page:pageNo,index:captures.filter(c=>c.page===pageNo).length+1,blob:rendered.blob,url:URL.createObjectURL(rendered.blob),width:rendered.width,height:rendered.height,bounds,manual:true};
+     captures.push(item);
+     const card=document.createElement('article');card.className='table-capture-card';
+     card.innerHTML=`<div class="row" style="justify-content:space-between"><b>Page ${item.page} · Manual table</b><small>${item.width} × ${item.height}px</small></div><img alt="Manual table capture" src="${item.url}" style="display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:10px 0"><button class="btn" data-save>Download PNG</button>`;
+     card.querySelector('[data-save]').onclick=()=>download(item.blob,`${safeName(file.name.replace(/\.pdf$/i,''))}_page-${item.page}_manual-table-${item.index}.png`);
+     results.appendChild(card);all.disabled=false;summary.textContent=`${captures.length} tabel tersedia (termasuk pilihan manual).`;status.textContent='Capture manual berhasil.';
+   }catch(e){console.error(e);status.textContent='Capture manual gagal: '+e.message;toast(e.message);}
+   finally{manual.disabled=false;if(task)try{await task.destroy();}catch{}}
+ };
  scan.onclick=async()=>{
    const file=fileInput.files?.[0];if(!file){toast('Pilih file PDF dulu.');return;}
    scan.disabled=true;all.disabled=true;captures=[];results.innerHTML='';status.textContent='Membaca PDF…';summary.textContent='Memproses halaman…';
@@ -816,6 +850,8 @@ render.pdfcapture=async()=>{
        const opList=await page.getOperatorList();
        const rules=collectGridSegments(opList,pdfjs);
        const boxes=detectGridTables(rules,textItems);
+       const horizontal=rules.filter(s=>!s.h).length,vertical=rules.filter(s=>s.h).length;
+       if(debug)debug.textContent=`Debug halaman ${n}: ${horizontal} segmen horizontal · ${vertical} segmen vertikal · ${boxes.length} kandidat kotak.`;
        for(let j=0;j<boxes.length;j++){
          const rendered=await renderCrop(page,boxes[j]);
          const blob=rendered.blob;

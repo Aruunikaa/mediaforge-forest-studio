@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-10",
+  "build": "2026-12-11-hotfix9",
   "notes": [
+    "Hotfix 9: expanded PDF.js operator-list grid extraction for fill/eoFill paths and transformed paths; added per-page line/candidate diagnostics and + Add manual table fallback. Product version remains 0.9.0.",
     "Hotfix 8: added crop-sized high-resolution PDF table capture, white background, bounds validation, manual visual bounding-box correction, and memory cleanup.",
     "Added PDF Table Capture for selectable-text table detection, preview, PNG download, and ZIP export.",
     "Added EPUB QC Checker UI connected to the local official EPUBCheck 5.3.0 engine.",
@@ -26,6 +27,7 @@
     "pdf_table_capture": "vector-grid-detection-manual-bounds-high-resolution-canvas-crop"
   },
   "release_notes": [
+    "PDF Table Capture Hotfix 9: recognizes filled vector grid borders, preserves save/restore and transform state, reports horizontal/vertical segment and box counts, and supports manual page/bounds capture.",
     "PDF Table Capture: added manual bounds correction, scale-3 PNG export, crop-sized PDF.js rendering, and safer canvas memory cleanup.",
     "Added PDF Table Capture: detects table-like text rows from selectable PDF text, renders previews, and exports PNG files locally.",
     "Release candidate consolidating local-first web migration of all five MediaForge tools.",
