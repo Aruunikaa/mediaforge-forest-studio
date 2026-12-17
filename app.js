@@ -435,7 +435,41 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
  $('#selectall').onclick=()=>{rows.forEach(r=>r.selected=true);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=true);};
  $('#clearall').onclick=()=>{rows.forEach(r=>r.selected=false);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=false);};
  $('#exportfn').onclick=async()=>{try{const selected=rows.filter(r=>r.selected);if(!selected.length)throw Error('Select at least one footnote candidate.');const byDoc=new Map();selected.forEach(r=>{if(!byDoc.has(r.document))byDoc.set(r.document,[]);byDoc.get(r.document).push(r);});
- for(const [name,items] of byDoc){let raw=await archive.file(name).async('string');if(raw.includes('MEDIAFORGE_FOOTNOTES_START'))throw Error(name+' already contains a MediaForge footnotes section. Start from the original EPUB.');const doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');if(doc.querySelector('parsererror'))throw Error('Cannot safely parse '+name);const ps=[...doc.getElementsByTagNameNS('*','p')],moved=[];for(const r of items){const p=ps[r.index-1];if(!p)throw Error('Selected paragraph no longer matches. Scan the book again.');moved.push(doc.importNode(p,true));p.parentNode.removeChild(p);}const body=doc.getElementsByTagNameNS('*','body')[0];if(!body)throw Error('Missing body in '+name);const ns=body.namespaceURI||'http://www.w3.org/1999/xhtml',div=doc.createElementNS(ns,'div');div.setAttribute('class','mf-footnotes');const h=doc.createElementNS(ns,'h2');h.textContent='Catatan Kaki';div.appendChild(h);moved.forEach(p=>div.appendChild(p));body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_START '));body.appendChild(div);body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_END '));archive.file(name,'<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));}
+ for(const [name,items] of byDoc){
+   const raw=await archive.file(name).async('string');
+   if(raw.includes('MEDIAFORGE_FOOTNOTES_START'))throw Error(name+' already contains a MediaForge footnotes section. Start from the original EPUB.');
+   let doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
+   let htmlFallback=false;
+   if(doc.querySelector('parsererror')){
+     doc=new DOMParser().parseFromString(raw,'text/html');
+     htmlFallback=true;
+   }
+   const ps=[...doc.getElementsByTagNameNS('*','p')].length
+     ? [...doc.getElementsByTagNameNS('*','p')]
+     : [...doc.querySelectorAll('p')];
+   const moved=[];
+   for(const r of items){
+     const p=ps[r.index-1];
+     if(!p)throw Error('Selected paragraph no longer matches in '+name+'. Scan the book again.');
+     moved.push(doc.importNode(p,true));
+     p.parentNode.removeChild(p);
+   }
+   const body=doc.getElementsByTagNameNS('*','body')[0]||doc.querySelector('body');
+   if(!body)throw Error('Missing body in '+name);
+   const ns='http://www.w3.org/1999/xhtml';
+   const div=doc.createElementNS(ns,'div');div.setAttribute('class','mf-footnotes');
+   const h=doc.createElementNS(ns,'h2');h.textContent='Catatan Kaki';div.appendChild(h);
+   moved.forEach(p=>div.appendChild(p));
+   body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_START '));
+   body.appendChild(div);
+   body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_END '));
+   const serialized='<?xml version="1.0" encoding="UTF-8"?>\\n'+new XMLSerializer().serializeToString(doc);
+   const check=new DOMParser().parseFromString(serialized,'application/xhtml+xml');
+   if(check.querySelector('parsererror')){
+     throw Error('Could not safely create valid XHTML for '+name+'. Export stopped to protect the EPUB from corruption.');
+   }
+   archive.file(name,serialized);
+ }
  const mimeEntry=archive.file('mimetype');if(!mimeEntry)throw Error('EPUB is missing the required mimetype entry.');const mimeText=await mimeEntry.async('string');const outputZip=new JSZip();outputZip.file('mimetype',mimeText,{compression:'STORE',createFolders:false});for(const name of Object.keys(archive.files)){if(name==='mimetype'||archive.files[name].dir)continue;const data=await archive.file(name).async('uint8array');outputZip.file(name,data,{createFolders:false,compression:'DEFLATE'});}const blob=await outputZip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});download(blob,$('#book').files[0].name.replace(/\.epub$/i,'')+'_footnotes.epub');$('#fnresult').textContent=`Exported ${selected.length} footnote(s) into a new EPUB. Original file unchanged.`;toast('New EPUB exported.');}catch(e){toast('Export failed: '+e.message);console.error(e)}};
 };
 

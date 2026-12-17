@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-17-footnote-scan-fix",
+  "build": "2026-12-17-merged-footnote-export-fix",
   "notes": [
     "Hotfix 10: relaxed vector cell/grid grouping for report tables with merged headers and fragmented borders; improved glyph-box text intersection; added aligned-column text fallback while filtering ordinary prose.",
     "Hotfix 9: expanded PDF.js operator-list grid extraction for fill/eoFill paths and transformed paths; added per-page line/candidate diagnostics and + Add manual table fallback. Product version remains 0.9.0.",
@@ -46,6 +46,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Footnote Manager export: apply HTML parser fallback for legacy XHTML that fails strict XML parsing; validate serialized XHTML before EPUB packaging.",
     "Footnote Manager: scan fallback for XHTML files with XML parse errors; normalize invisible whitespace in leading footnote numbers.",
     "PDF Table Capture: improved repeated subgroup-column detection, wrapped indicator rows, and fragmented-rule table merging."
   ]
