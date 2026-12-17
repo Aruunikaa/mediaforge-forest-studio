@@ -150,3 +150,7 @@ Added a local TOC Manager for EPUB 3 navigation (`nav.xhtml`) and legacy NCX whe
 - White background, safe padding, page-bound clamping, Blob error handling, and canvas backing-store cleanup are included.
 - JSZip remains the existing bundled dependency and continues to export all captured tables as PNG in one ZIP.
 - Limitation: image-only/scanned tables are still not detected by the vector-grid/selectable-text detector. Tables continuing across PDF pages are not automatically stitched.
+
+## Cloudflare branch previews
+
+`wrangler.jsonc` includes a top-level `"previews": {}` block so the Cloudflare Workers Preview command can run for non-production branches. Keep the dashboard Production branch set to `main`; push testing changes to a separate branch to generate a preview deployment.
