@@ -394,11 +394,42 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
  archive=await JSZip.loadAsync(f);const all=Object.keys(archive.files).filter(n=>/\.(xhtml|html|htm)$/i.test(n));let spine=[];
  try{const cdoc=new DOMParser().parseFromString(await archive.file('META-INF/container.xml').async('string'),'application/xml');const opfPath=cdoc.getElementsByTagNameNS('*','rootfile')[0]?.getAttribute('full-path');if(opfPath&&archive.file(opfPath)){const opf=new DOMParser().parseFromString(await archive.file(opfPath).async('string'),'application/xml');const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';const manifest={};[...opf.getElementsByTagNameNS('*','item')].forEach(x=>manifest[x.getAttribute('id')]=decodeURIComponent(x.getAttribute('href')));[...opf.getElementsByTagNameNS('*','itemref')].forEach(x=>{const href=manifest[x.getAttribute('idref')];if(href)spine.push((base+href).replace(/\\/g,'/').replace(/\/\.\//g,'/'));});}}catch(e){console.warn('Could not read EPUB spine; scanning XHTML files alphabetically.',e);}
  const docs=[...new Set([...spine.filter(n=>archive.file(n)),...all])];rows=[];const mode=$('#fnmode').value,pc=$('#fnpclass').value.trim().replace(/^\./,''),nc=$('#fnnclass').value.trim().replace(/^\./,'');if(mode==='manual'&&!pc)throw Error('Enter a paragraph class for Manual Class mode.');
- for(const name of docs){const raw=await archive.file(name).async('string');const doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');if(doc.querySelector('parsererror'))continue;let pi=0;for(const p of [...doc.getElementsByTagNameNS('*','p')]){pi++;const pcls=classes(p);if(mode==='manual'&&!pcls.includes(pc))continue;if(!(p.textContent||'').trim())continue;let first=p.firstChild;while(first&&first.nodeType===3&&!first.textContent.trim())first=first.nextSibling;if(!first||first.nodeType!==1||localName(first)!=='span')continue;const ncls=classes(first);if(nc&&!ncls.includes(nc))continue;const numtxt=(first.textContent||'').trim();if(!/^\d{1,5}\s*[.)]?$/.test(numtxt))continue;const number=parseInt(numtxt.match(/^\d+/)[0],10);const full=(p.textContent||'').replace(/\s+/g,' ').trim();rows.push({id:name+'::'+pi,document:name,index:pi,number,pclass:pcls[0]||'',nclass:ncls[0]||'',pclasses:pcls,nclasses:ncls,preview:full.length>180?full.slice(0,180).trimEnd()+'…':full,selected:false});}}
+ let xmlFallbackFiles=0,parseErrorFiles=0;
+ for(const name of docs){
+   const raw=await archive.file(name).async('string');
+   let doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
+   let paragraphs=[...doc.getElementsByTagNameNS('*','p')];
+   if(doc.querySelector('parsererror')){
+     parseErrorFiles++;
+     // Some legacy EPUB XHTML files contain HTML entities or minor XML
+     // irregularities. Keep scanning candidates with the HTML parser rather
+     // than silently discarding the entire document.
+     doc=new DOMParser().parseFromString(raw,'text/html');
+     paragraphs=[...doc.querySelectorAll('p')];
+     xmlFallbackFiles++;
+   }
+   let pi=0;
+   for(const p of paragraphs){
+     pi++;
+     const pcls=classes(p);
+     if(mode==='manual'&&!pcls.includes(pc))continue;
+     if(!(p.textContent||'').trim())continue;
+     let first=p.firstChild;
+     while(first&&(first.nodeType===3||first.nodeType===8)&&!String(first.textContent||'').trim())first=first.nextSibling;
+     if(!first||first.nodeType!==1||localName(first)!=='span')continue;
+     const ncls=classes(first);
+     if(nc&&!ncls.includes(nc))continue;
+     const numtxt=String(first.textContent||'').replace(/[\u00a0\u2007\u202f\u200b\ufeff]/g,' ').replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim();
+     if(!/^\d{1,5}\s*[.)]?$/.test(numtxt))continue;
+     const number=parseInt(numtxt.match(/^\d+/)[0],10);
+     const full=(p.textContent||'').replace(/[\s\u00a0]+/g,' ').trim();
+     rows.push({id:name+'::'+pi,document:name,index:pi,number,pclass:pcls[0]||'',nclass:ncls[0]||'',pclasses:pcls,nclasses:ncls,preview:full.length>180?full.slice(0,180).trimEnd()+'…':full,selected:false});
+   }
+ }
  const grouped=new Map();rows.forEach(r=>{const k=r.pclass+'|'+r.nclass;if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(r);});const groups=[...grouped.entries()].sort((a,b)=>b[1].length-a[1].length);
  $('#groups').innerHTML=`<h3>${docs.length} XHTML files scanned · ${rows.length} candidate(s)</h3>`+(groups.length?groups.map(([k,a])=>{const nums=[...new Set(a.map(x=>x.number))].sort((x,y)=>x-y),seq=nums.length>=2&&nums.every((v,i)=>i===0||v===nums[i-1]+1),confidence=a.length>=3&&seq?'High':a.length>=2?'Medium':'Low';return `<div class="metric" style="margin:8px 0"><b style="font-size:14px">${escId(k.replace('|',' / ')||'(no class)')}</b><small>${a.length} notes · ${escId(a.map(x=>x.number).join(', '))} · confidence ${confidence}</small></div>`}).join(''):'<p class="hint">No numbered footnote candidates found.</p>');
  $('#candidates').innerHTML=rows.slice(0,1000).map((r,i)=>`<label class="check" style="align-items:flex-start;border-bottom:1px solid var(--line);padding:9px 0"><input type="checkbox" data-fn="${i}"><span><b>#${r.number}</b> <small class="muted">${escId(r.document)} · ${escId(r.pclass)} / ${escId(r.nclass)}</small><br>${escId(r.preview)}</span></label>`).join('')+(rows.length>1000?'<p class="hint">Showing first 1,000 candidates.</p>':'');
- ['selectall','clearall','exportfn'].forEach(id=>$('#'+id).disabled=!rows.length);$('#scanstatus').textContent='Scan complete';$('#fnresult').textContent='Source EPUB unchanged.';
+ ['selectall','clearall','exportfn'].forEach(id=>$('#'+id).disabled=!rows.length);$('#scanstatus').textContent='Scan complete';$('#fnresult').textContent=`Source EPUB unchanged. ${parseErrorFiles?`${parseErrorFiles} XHTML file(s) had XML parse errors; ${xmlFallbackFiles} were scanned using HTML fallback.`:'All XHTML files parsed as XML.'}`;
  }catch(e){toast('Scan failed: '+e.message);console.error(e)}};
  $('#candidates').onchange=e=>{const i=Number(e.target.dataset.fn);if(Number.isInteger(i)&&rows[i])rows[i].selected=e.target.checked;};
  $('#selectall').onclick=()=>{rows.forEach(r=>r.selected=true);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=true);};
