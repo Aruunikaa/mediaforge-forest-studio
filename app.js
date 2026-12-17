@@ -390,7 +390,7 @@ const localName=e=>(e.localName||e.nodeName.split(':').pop()).toLowerCase();
 const classes=e=>(e.getAttribute('class')||'').split(/\s+/).filter(Boolean);
 const parserIssue=doc=>{
  const text=String(doc?.querySelector('parsererror')?.textContent||'').replace(/\s+/g,' ').trim();
- const m=text.match(/(?:line|at)\s*(\d+)\s*(?:,|:)\s*(?:column|col)?\s*(\d+)/i)||text.match(/(\d+):(\d+)/);
+ const m=text.match(/line\s+(\d+)\s+at\s+column\s+(\d+)/i)||text.match(/(?:line|at)\s*(\d+)\s*(?:,|:)\s*(?:column|col)?\s*(\d+)/i)||text.match(/(\d+):(\d+)/);
  return {line:m?Number(m[1]):null,column:m?Number(m[2]):null,message:text?'XML parser rejected document (details omitted to protect book text).':'XML parser rejected document.'};
 };
 const copyAsXmlNode=(source,targetDoc)=>{
@@ -510,7 +510,7 @@ $('#exportfn').onclick=async()=>{try{const selected=rows.filter(r=>r.selected);i
    body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_START '));
    body.appendChild(div);
    body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_END '));
-   const serialized='<?xml version="1.0" encoding="UTF-8"?>\\n'+new XMLSerializer().serializeToString(doc.documentElement);
+   const serialized='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc.documentElement);
    const check=new DOMParser().parseFromString(serialized,'application/xhtml+xml');
    if(check.querySelector('parsererror')){
      const issue=parserIssue(check);
