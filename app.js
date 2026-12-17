@@ -384,14 +384,45 @@ render.toc=()=>{
  }catch(e){toast('Export failed: '+e.message);console.error(e);}}
  $('#tocload').onclick=load;$('#tocbuild').onclick=build;$('#tocadd').onclick=add;$('#tocexport').onclick=exportBook;$('#tocreset').onclick=load;
 };
-render.footnotes=()=>{content.innerHTML=`<section class="panel"><h2>Footnote Manager</h2><p class="hint">Detect numbered footnote paragraphs using the legacy MediaForge rules. Select candidates and export a new EPUB. The original is never overwritten.</p><label class="field"><span>EPUB file</span><input class="input" type="file" id="book" accept=".epub,application/epub+zip"></label><div class="grid"><label class="field"><span>Detection mode</span><select class="input" id="fnmode"><option value="auto">Automatic class detection</option><option value="manual">Manual class filter</option></select></label><label class="field"><span>Paragraph class (manual)</span><input class="input" id="fnpclass" placeholder="e.g. calibre12" disabled></label><label class="field"><span>Number span class (optional)</span><input class="input" id="fnnclass" placeholder="e.g. calibre15"></label></div><div class="row"><button class="btn primary" id="scan">Scan EPUB locally</button><span class="hint" id="scanstatus"></span></div><div id="groups" style="margin-top:16px"></div><div id="candidates" style="margin-top:12px"></div><div class="row" style="margin-top:14px"><button class="btn" id="selectall" disabled>Select all</button><button class="btn" id="clearall" disabled>Clear selection</button><button class="btn primary" id="exportfn" disabled>Export selected footnotes</button></div><p class="hint" id="fnresult"></p></section>`;
-let archive=null, rows=[];
+render.footnotes=()=>{content.innerHTML=`<section class="panel"><h2>Footnote Manager</h2><p class="hint">Detect numbered footnote paragraphs using the legacy MediaForge rules. Select candidates and export a new EPUB. The original is never overwritten.</p><label class="field"><span>EPUB file</span><input class="input" type="file" id="book" accept=".epub,application/epub+zip"></label><div class="grid"><label class="field"><span>Detection mode</span><select class="input" id="fnmode"><option value="auto">Automatic class detection</option><option value="manual">Manual class filter</option></select></label><label class="field"><span>Paragraph class (manual)</span><input class="input" id="fnpclass" placeholder="e.g. calibre12" disabled></label><label class="field"><span>Number span class (optional)</span><input class="input" id="fnnclass" placeholder="e.g. calibre15"></label></div><div class="row"><button class="btn primary" id="scan">Scan EPUB locally</button><span class="hint" id="scanstatus"></span></div><div id="groups" style="margin-top:16px"></div><div id="candidates" style="margin-top:12px"></div><div class="row" style="margin-top:14px"><button class="btn" id="selectall" disabled>Select all</button><button class="btn" id="clearall" disabled>Clear selection</button><button class="btn primary" id="exportfn" disabled>Export selected footnotes</button><button class="btn" id="fndiag">Download local diagnostics</button></div><p class="hint" id="fnresult"></p></section>`;
+let archive=null, rows=[], fnDiagnostics=[];
 const localName=e=>(e.localName||e.nodeName.split(':').pop()).toLowerCase();
 const classes=e=>(e.getAttribute('class')||'').split(/\s+/).filter(Boolean);
+const parserIssue=doc=>{
+ const text=String(doc?.querySelector('parsererror')?.textContent||'').replace(/\s+/g,' ').trim();
+ const m=text.match(/(?:line|at)\s*(\d+)\s*(?:,|:)\s*(?:column|col)?\s*(\d+)/i)||text.match(/(\d+):(\d+)/);
+ return {line:m?Number(m[1]):null,column:m?Number(m[2]):null,message:text?'XML parser rejected document (details omitted to protect book text).':'XML parser rejected document.'};
+};
+const copyAsXmlNode=(source,targetDoc)=>{
+ if(source.nodeType===Node.TEXT_NODE)return targetDoc.createTextNode(source.nodeValue||'');
+ if(source.nodeType===Node.CDATA_SECTION_NODE)return targetDoc.createTextNode(source.nodeValue||'');
+ if(source.nodeType===Node.COMMENT_NODE)return targetDoc.createComment(source.nodeValue||'');
+ if(source.nodeType!==Node.ELEMENT_NODE)return null;
+ const ns=source.namespaceURI||'http://www.w3.org/1999/xhtml';
+ const name=source.localName||source.nodeName.toLowerCase();
+ const el=targetDoc.createElementNS(ns,name);
+ for(const a of [...source.attributes]){
+   if(a.name.toLowerCase()==='xmlns'||a.name.toLowerCase().startsWith('xmlns:'))continue;
+   let ans=a.namespaceURI;
+   if(!ans&&a.name.startsWith('xlink:'))ans='http://www.w3.org/1999/xlink';
+   if(!ans&&a.name.startsWith('xml:'))ans='http://www.w3.org/XML/1998/namespace';
+   try{if(ans)el.setAttributeNS(ans,a.name,a.value);else el.setAttribute(a.name,a.value);}catch(_){}
+ }
+ for(const child of [...source.childNodes]){const copied=copyAsXmlNode(child,targetDoc);if(copied)el.appendChild(copied);}
+ return el;
+};
+const htmlDocumentToXhtml=htmlDoc=>{
+ const target=document.implementation.createDocument(null,null);
+ const root=copyAsXmlNode(htmlDoc.documentElement,target);
+ if(!root)throw Error('Could not rebuild XHTML document tree.');
+ target.appendChild(root);
+ return target;
+};
+
 const escId=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('#fnmode').onchange=()=>{$('#fnpclass').disabled=$('#fnmode').value==='auto';};
 $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Choose an EPUB first.');try{
- archive=await JSZip.loadAsync(f);const all=Object.keys(archive.files).filter(n=>/\.(xhtml|html|htm)$/i.test(n));let spine=[];
+ archive=await JSZip.loadAsync(f);fnDiagnostics=[];const all=Object.keys(archive.files).filter(n=>/\.(xhtml|html|htm)$/i.test(n));let spine=[];
  try{const cdoc=new DOMParser().parseFromString(await archive.file('META-INF/container.xml').async('string'),'application/xml');const opfPath=cdoc.getElementsByTagNameNS('*','rootfile')[0]?.getAttribute('full-path');if(opfPath&&archive.file(opfPath)){const opf=new DOMParser().parseFromString(await archive.file(opfPath).async('string'),'application/xml');const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';const manifest={};[...opf.getElementsByTagNameNS('*','item')].forEach(x=>manifest[x.getAttribute('id')]=decodeURIComponent(x.getAttribute('href')));[...opf.getElementsByTagNameNS('*','itemref')].forEach(x=>{const href=manifest[x.getAttribute('idref')];if(href)spine.push((base+href).replace(/\\/g,'/').replace(/\/\.\//g,'/'));});}}catch(e){console.warn('Could not read EPUB spine; scanning XHTML files alphabetically.',e);}
  const docs=[...new Set([...spine.filter(n=>archive.file(n)),...all])];rows=[];const mode=$('#fnmode').value,pc=$('#fnpclass').value.trim().replace(/^\./,''),nc=$('#fnnclass').value.trim().replace(/^\./,'');if(mode==='manual'&&!pc)throw Error('Enter a paragraph class for Manual Class mode.');
  let xmlFallbackFiles=0,parseErrorFiles=0;
@@ -400,6 +431,8 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
    let doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
    let paragraphs=[...doc.getElementsByTagNameNS('*','p')];
    if(doc.querySelector('parsererror')){
+     const issue=parserIssue(doc);
+     fnDiagnostics.push({stage:'scan-xml-parse',file:name,line:issue.line,column:issue.column,message:issue.message});
      parseErrorFiles++;
      // Some legacy EPUB XHTML files contain HTML entities or minor XML
      // irregularities. Keep scanning candidates with the HTML parser rather
@@ -434,19 +467,33 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
  $('#candidates').onchange=e=>{const i=Number(e.target.dataset.fn);if(Number.isInteger(i)&&rows[i])rows[i].selected=e.target.checked;};
  $('#selectall').onclick=()=>{rows.forEach(r=>r.selected=true);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=true);};
  $('#clearall').onclick=()=>{rows.forEach(r=>r.selected=false);$('#candidates').querySelectorAll('input').forEach(x=>x.checked=false);};
- $('#exportfn').onclick=async()=>{try{const selected=rows.filter(r=>r.selected);if(!selected.length)throw Error('Select at least one footnote candidate.');const byDoc=new Map();selected.forEach(r=>{if(!byDoc.has(r.document))byDoc.set(r.document,[]);byDoc.get(r.document).push(r);});
+ $('#fndiag').onclick=()=>{
+ const report={
+   title:'MediaForge Footnote Manager local diagnostics',
+   generatedAt:new Date().toISOString(),
+   privacy:'This report contains technical metadata only. It does not include EPUB text, HTML snippets, images, or file contents.',
+   scannedXhtmlFiles:archive?Object.keys(archive.files).filter(n=>/\.(xhtml|html|htm)$/i.test(n)&&!archive.files[n].dir).length:0,
+   detectedCandidates:rows.length,
+   events:fnDiagnostics
+ };
+ const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='mediaforge-footnote-diagnostics.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('#exportfn').onclick=async()=>{try{const selected=rows.filter(r=>r.selected);if(!selected.length)throw Error('Select at least one footnote candidate.');const byDoc=new Map();selected.forEach(r=>{if(!byDoc.has(r.document))byDoc.set(r.document,[]);byDoc.get(r.document).push(r);});
  for(const [name,items] of byDoc){
    const raw=await archive.file(name).async('string');
    if(raw.includes('MEDIAFORGE_FOOTNOTES_START'))throw Error(name+' already contains a MediaForge footnotes section. Start from the original EPUB.');
    let doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
-   let htmlFallback=false;
+   let htmlFallback=false,sourceIssue=null;
    if(doc.querySelector('parsererror')){
+     sourceIssue=parserIssue(doc);
      doc=new DOMParser().parseFromString(raw,'text/html');
      htmlFallback=true;
    }
-   const ps=[...doc.getElementsByTagNameNS('*','p')].length
-     ? [...doc.getElementsByTagNameNS('*','p')]
-     : [...doc.querySelectorAll('p')];
+   if(htmlFallback)doc=htmlDocumentToXhtml(doc);
+   const ps=[...doc.getElementsByTagNameNS('*','p')];
    const moved=[];
    for(const r of items){
      const p=ps[r.index-1];
@@ -454,7 +501,7 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
      moved.push(doc.importNode(p,true));
      p.parentNode.removeChild(p);
    }
-   const body=doc.getElementsByTagNameNS('*','body')[0]||doc.querySelector('body');
+   const body=doc.getElementsByTagNameNS('*','body')[0];
    if(!body)throw Error('Missing body in '+name);
    const ns='http://www.w3.org/1999/xhtml';
    const div=doc.createElementNS(ns,'div');div.setAttribute('class','mf-footnotes');
@@ -463,11 +510,14 @@ $('#scan').onclick=async()=>{const f=$('#book').files[0];if(!f)return toast('Cho
    body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_START '));
    body.appendChild(div);
    body.appendChild(doc.createComment(' MEDIAFORGE_FOOTNOTES_END '));
-   const serialized='<?xml version="1.0" encoding="UTF-8"?>\\n'+new XMLSerializer().serializeToString(doc);
+   const serialized='<?xml version="1.0" encoding="UTF-8"?>\\n'+new XMLSerializer().serializeToString(doc.documentElement);
    const check=new DOMParser().parseFromString(serialized,'application/xhtml+xml');
    if(check.querySelector('parsererror')){
-     throw Error('Could not safely create valid XHTML for '+name+'. Export stopped to protect the EPUB from corruption.');
+     const issue=parserIssue(check);
+     fnDiagnostics.push({stage:'export-serialization',file:name,line:issue.line,column:issue.column,message:issue.message,sourceUsedHtmlFallback:htmlFallback});
+     throw Error('XHTML conversion validation failed for '+name+' (line '+(issue.line||'?')+', column '+(issue.column||'?')+'). Download local diagnostics for technical details.');
    }
+   if(htmlFallback)fnDiagnostics.push({stage:'export-html-to-xhtml-conversion',file:name,line:sourceIssue?.line??null,column:sourceIssue?.column??null,message:'Converted legacy HTML-parsed document tree into namespace-aware XHTML.'});
    archive.file(name,serialized);
  }
  const mimeEntry=archive.file('mimetype');if(!mimeEntry)throw Error('EPUB is missing the required mimetype entry.');const mimeText=await mimeEntry.async('string');const outputZip=new JSZip();outputZip.file('mimetype',mimeText,{compression:'STORE',createFolders:false});for(const name of Object.keys(archive.files)){if(name==='mimetype'||archive.files[name].dir)continue;const data=await archive.file(name).async('uint8array');outputZip.file(name,data,{createFolders:false,compression:'DEFLATE'});}const blob=await outputZip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});download(blob,$('#book').files[0].name.replace(/\.epub$/i,'')+'_footnotes.epub');$('#fnresult').textContent=`Exported ${selected.length} footnote(s) into a new EPUB. Original file unchanged.`;toast('New EPUB exported.');}catch(e){toast('Export failed: '+e.message);console.error(e)}};
