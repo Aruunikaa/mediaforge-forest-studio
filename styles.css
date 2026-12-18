@@ -1,6 +1,32 @@
 /* MEDIAFORGE TOOLKIT · FOREST PIXEL STUDIO
    Puxel-inspired design tokens and pixel geometry, mapped to existing MediaForge classes.
    HTML structure and JavaScript behavior remain unchanged. */
+/* Pixel typography: Silkscreen keeps the retro look readable at UI sizes.
+   It loads from Google Fonts when online; monospace remains as offline fallback. */
+@import url('https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap');
+:root {
+  --mf-pixel-font: "Silkscreen", "Courier New", monospace;
+}
+body {
+  font-family: var(--mf-pixel-font);
+  font-size: 12px;
+  line-height: 1.8;
+  color: #1e2d22;
+}
+button, input, textarea, select, .nav, .btn, .feature,
+.tutorial-tab, .version, .status {
+  font-family: var(--mf-pixel-font);
+}
+h1, h2, h3, h4, p, small, label, strong, b, span, a, li {
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+.nav { color: #344b38; }
+.nav.active { color: #fffdf5; }
+.feature { color: #1e2d22; }
+.feature strong { color: #294b35; }
+.panel, .panel * { -webkit-text-stroke: 0; }
+
 :root{
  color-scheme:light;
  --px-bg:#f4f1e5;--px-surface:#fffdf5;--px-surface-2:#e9eddf;--px-ink:#1e2d22;--px-ink-muted:#697467;
@@ -38,3 +64,16 @@ body>.shell main>footer{display:flex;justify-content:space-between;gap:12px;colo
 @media(max-width:800px){.shell{grid-template-columns:1fr}.sidebar{padding:10px 12px;position:sticky;top:0;z-index:5;border-right:0;border-bottom:2px solid var(--px-border-color);box-shadow:0 3px 0 rgba(38,59,44,.08)}.brand{margin:0 7px 10px}.side-label,.privacy{display:none}#nav{display:flex;overflow-x:auto;gap:5px;padding:2px 2px 7px}#nav .nav{white-space:nowrap;width:auto;min-height:36px;padding:7px 10px;font-size:11px;flex:0 0 auto}main{padding:22px 15px}header{display:block}.headright{margin-top:14px;justify-content:flex-start}body>.shell main>footer{display:block}body>.shell main>footer span{display:block;margin:4px 0}}
 @media(max-width:600px){.panel{padding:16px}.hero{padding:22px 18px}.grid{grid-template-columns:1fr}.tutorial-overlay{padding:8px}.tutorial-dialog{padding:16px;max-height:96vh}.tutorial-header h2{font-size:19px}.tutorial-body{min-height:220px;padding:16px 0}.tutorial-body h3{font-size:19px}.tutorial-footer{align-items:flex-start;flex-direction:column}.tutorial-footer .row{width:100%}.tutorial-footer .btn{flex:1;padding:9px 8px}.mf-table-editor-overlay{padding:7px}.headright .btn{padding:7px 9px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* Final typography and contrast pass */
+.brand b, .brand small, .side-label, header small,
+.privacy b, .privacy small, .tutorial-header small,
+.tutorial-kicker, .tutorial-step b, .tutorial-step span {
+  font-family: var(--mf-pixel-font);
+}
+.brand b { font-size: 13px; }
+.brand small, .side-label, header small { font-size: 8px; }
+.nav { font-size: 10px; }
+.feature strong { font-size: 11px; }
+.feature small, .privacy small, .hint { font-size: 9px; }
+h1 { font-size: clamp(21px, 2.6vw, 29px); }
