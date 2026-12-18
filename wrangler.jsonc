@@ -1,7 +1,6 @@
-
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
-  "name": "morning-mountain-56d0",
+  "name": "mediaforge-forest-studio",
   "compatibility_date": "2026-12-02",
   "previews": {},
   "assets": {
