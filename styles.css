@@ -3,9 +3,50 @@
    HTML structure and JavaScript behavior remain unchanged. */
 /* Pixel typography: Silkscreen keeps the retro look readable at UI sizes.
    It loads from Google Fonts when online; monospace remains as offline fallback. */
-@import url('https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap');
 :root {
-  --mf-pixel-font: "Silkscreen", "Courier New", monospace;
+  color-scheme: light;
+
+  /* Colorful Pixel Arcade palette */
+  --px-bg: #f4efff;
+  --px-surface: #fffdf8;
+  --px-surface-2: #e7f7ff;
+  --px-ink: #252044;
+  --px-ink-muted: #716b8d;
+  --px-border-color: #29234f;
+  --px-shadow-color: #29234f;
+  --px-accent: #ffd65a;
+  --px-accent-ink: #252044;
+  --px-accent-2: #55c9d8;
+  --px-accent-2-ink: #252044;
+  --px-success: #36a879;
+  --px-warning: #f3b83f;
+  --px-danger: #e45b78;
+  --px-info: #4b8fe8;
+
+  --forest: #413477;
+  --leaf: #55b9a5;
+  --moss: #b9a4f5;
+  --gold: #ffd65a;
+  --paper: var(--px-bg);
+  --ink: var(--px-ink);
+  --muted: var(--px-ink-muted);
+  --line: #d8d0f0;
+  --white: var(--px-surface);
+
+  --px-space-1: 4px;
+  --px-space-2: 8px;
+  --px-space-3: 12px;
+  --px-space-4: 16px;
+  --px-space-5: 24px;
+  --px-space-6: 32px;
+  --px-border-w: 2px;
+  --px-radius: 0;
+  --px-shadow: 4px 4px 0 var(--px-shadow-color);
+  --px-shadow-sm: 2px 2px 0 var(--px-shadow-color);
+  --px-pixel-notch: 5px;
+  --px-speed: 140ms;
+  --px-ease: steps(3, end);
 }
 body {
   font-family: var(--mf-pixel-font);
@@ -77,3 +118,151 @@ body>.shell main>footer{display:flex;justify-content:space-between;gap:12px;colo
 .feature strong { font-size: 11px; }
 .feature small, .privacy small, .hint { font-size: 9px; }
 h1 { font-size: clamp(21px, 2.6vw, 29px); }
+
+
+/* Colorful Pixel Arcade accents */
+body {
+  background-color: #f4efff;
+  background-image:
+    linear-gradient(rgba(65,52,119,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(65,52,119,.055) 1px, transparent 1px);
+}
+.sidebar {
+  background: #e7f7ff;
+  border-right-color: #29234f;
+}
+.mark {
+  background: #ff6f91;
+  color: #29234f;
+  border-color: #29234f;
+}
+.brand b, h1, .panel h2, .panel h3 { color: #413477; }
+.nav { color: #514b72; }
+.nav:hover {
+  background: #ffe9a8;
+  border-color: #d69c36;
+  color: #29234f;
+}
+.nav.active {
+  background: #413477;
+  color: #fffdf8;
+  border-color: #29234f;
+}
+.privacy {
+  background: #fff0f4;
+  border-color: #29234f;
+}
+.dot {
+  background: #36a879;
+  border-color: #245c4b;
+  box-shadow: 0 0 0 3px #d5f5e8;
+}
+.hero {
+  background: #413477;
+  border-color: #29234f;
+  color: #fffdf8;
+  box-shadow: 5px 5px 0 #29234f;
+}
+.hero::after {
+  background:
+    linear-gradient(90deg, transparent 25%, #ffd65a 25% 50%, transparent 50% 75%, #ffd65a 75%),
+    linear-gradient(transparent 25%, #55c9d8 25% 50%, transparent 50% 75%, #55c9d8 75%);
+}
+.feature:nth-child(4n+1) { border-bottom: 5px solid #ff6f91; }
+.feature:nth-child(4n+2) { border-bottom: 5px solid #55c9d8; }
+.feature:nth-child(4n+3) { border-bottom: 5px solid #ffd65a; }
+.feature:nth-child(4n) { border-bottom: 5px solid #9b83e8; }
+.feature:hover { background: #fff0f4; }
+.feature strong { color: #413477; }
+.input, textarea, select {
+  border-color: #8b7bc5;
+  background: #fffdf8;
+  color: #252044;
+}
+.input:focus, textarea:focus, select:focus {
+  outline-color: rgba(255,111,145,.55);
+  border-color: #413477;
+}
+input[type="checkbox"], input[type="radio"] { accent-color: #7659cf; }
+.btn { color: #413477; }
+.btn:hover { background: #ffe9a8; }
+.btn.primary {
+  background: #ff6f91;
+  color: #29234f;
+  border-color: #29234f;
+}
+.btn.primary:hover { background: #ff8eaa; color: #29234f; }
+.result {
+  background: #e7f7ff;
+  border-color: #55a9bb;
+}
+.drop, .mf-file-zone {
+  background: #eefaff;
+  border-color: #55a9bb;
+}
+.mf-file-zone.drag-active {
+  background: #d9f6f7;
+  border-color: #258d9c;
+}
+.metric {
+  background: #fff6d9;
+  border-color: #e7cb75;
+  border-left-color: #f0ad35;
+}
+.metric b { color: #413477; }
+.warning, .tutorial-note {
+  background: #fff4d6;
+  border-color: #e4b84e;
+  color: #72521b;
+}
+.tutorial-dialog {
+  border-color: #29234f;
+  box-shadow: 8px 8px 0 rgba(41,35,79,.35);
+}
+.tutorial-close {
+  background: #e7f7ff;
+  color: #413477;
+}
+.tutorial-progress { background: #e7e0f8; border-color: #b7a8e5; }
+.tutorial-progress span { background: #ff6f91; }
+.tutorial-tab.active { background: #413477; border-color: #29234f; }
+.tutorial-step { background: #f0edff; border-color: #d2c8f0; }
+.tutorial-step:before { background: #ffd65a; }
+.tutorial-kicker { color: #7659cf; }
+.tutorial-body h3 { color: #413477; }
+.qc-finding { border-color: #d8d0f0; border-left-color: #55b9a5; background: #f8f6ff; }
+.table-capture-card { border-color: #29234f; }
+#toast {
+  background: #413477;
+  border-color: #29234f;
+  box-shadow: 4px 4px 0 #29234f;
+}
+
+
+/* Stronger pixel-font pass: chunky arcade headings + readable pixel UI text */
+:root {
+  --mf-pixel-font: "Silkscreen", "Courier New", monospace;
+  --mf-pixel-display: "Press Start 2P", "Courier New", monospace;
+}
+body, button, input, textarea, select, .nav, .btn, .feature,
+.tutorial-tab, .version, .status {
+  font-family: var(--mf-pixel-font) !important;
+}
+h1, .hero h2, .tutorial-header h2, .tutorial-body h3 {
+  font-family: var(--mf-pixel-display) !important;
+  letter-spacing: -1px;
+  line-height: 1.65;
+}
+h1 { font-size: clamp(15px, 2vw, 20px); }
+.hero h2 { font-size: clamp(12px, 1.6vw, 16px); }
+.tutorial-header h2, .tutorial-body h3 { font-size: 12px; }
+.panel h2, .panel h3, .feature strong, .brand b {
+  font-family: var(--mf-pixel-font) !important;
+}
+.nav { font-size: 9px; line-height: 1.8; }
+.btn { font-size: 9px; line-height: 1.8; }
+.feature strong { font-size: 10px; line-height: 1.8; }
+.feature small, p, .hint, .privacy small {
+  font-family: var(--mf-pixel-font) !important;
+  line-height: 1.9;
+}
