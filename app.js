@@ -1147,6 +1147,20 @@ const renderStats=()=>{
  ];
  stats.innerHTML=cards.map(c=>`<div class="metric"><b>${c[1]}</b><small>${c[0]}</small><small class="hint">${c[2]}</small></div>`).join('');
 };
+const diffTokens=value=>String(value||'').match(/[A-Za-z0-9À-ÖØ-öø-ÿ]+|[^A-Za-z0-9À-ÖØ-öø-ÿ]+/g)||[];
+const renderWordDiff=(target,reference)=>{
+ const a=diffTokens(target),b=diffTokens(reference);
+ if(a.length>220||b.length>220)return '<p class="hint">Teks panjang: preview kata dibatasi demi menjaga performa. Periksa pasangan teks di atas.</p>';
+ const rows=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+ for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)rows[i][j]=a[i]===b[j]?rows[i+1][j+1]+1:Math.max(rows[i+1][j],rows[i][j+1]);
+ const left=[],right=[];let i=0,j=0;
+ while(i<a.length||j<b.length){
+  if(i<a.length&&j<b.length&&a[i]===b[j]){left.push(escHtml(a[i]));right.push(escHtml(b[j]));i++;j++;}
+  else if(j<b.length&&(i===a.length||rows[i][j+1]>=rows[i+1][j])){right.push('<ins style="background:#dcfce7;color:#166534;text-decoration:none;border-radius:3px;padding:0 1px">'+escHtml(b[j])+'</ins>');j++;}
+  else{left.push('<del style="background:#fee2e2;color:#991b1b;border-radius:3px;padding:0 1px">'+escHtml(a[i])+'</del>');i++;}
+ }
+ return '<div class="tcr-diff-grid"><div><small class="hint">EPUB · bagian yang tidak ada di PDF ditandai merah</small><p style="white-space:pre-wrap;line-height:1.8">'+left.join('')+'</p></div><div><small class="hint">PDF · bagian yang tidak ada di EPUB ditandai hijau</small><p style="white-space:pre-wrap;line-height:1.8">'+right.join('')+'</p></div></div>';
+};
 const renderMatches=()=>{
  if(!matchResult)return;
  const f=filter.value;
@@ -1161,6 +1175,7 @@ const renderMatches=()=>{
     <div><small class="hint">PDF REFERENCE ${r.candidate?`· halaman ${r.candidate.pageStart && r.candidate.pageEnd && r.candidate.pageStart!==r.candidate.pageEnd ? `${r.candidate.pageStart}–${r.candidate.pageEnd}` : r.candidate.page}, baris ${r.candidate.startLine}–${r.candidate.endLine}${r.candidate.spansPages?' · lintas halaman':''}`:''}</small><p>${r.candidate?escHtml(r.candidate.text):'<em>Tidak ditemukan pasangan yang meyakinkan.</em>'}</p></div>
    </div>
    <div class="tcr-diagnosis"><b>${escHtml(r.type)}</b><span>${escHtml(r.detail)}</span></div>
+   ${r.candidate?`<details class="tcr-proposal" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Repair Preview · lihat perbedaan kata</summary><p class="hint">Merah = teks EPUB yang tidak ditemukan di PDF. Hijau = teks PDF yang tidak ditemukan di EPUB. Ini hanya pratinjau, belum mengubah EPUB.</p>${renderWordDiff(r.block.text,r.candidate.text)}</details>`:''}
    ${r.proposal?`<div class="tcr-proposal"><small>USULAN BERDASARKAN PDF · BELUM DITERAPKAN</small><p>${escHtml(r.proposal)}</p></div>`:''}
   </article>`;
  }).join('')||'<p class="hint">Tidak ada hasil pada filter ini.</p>';
