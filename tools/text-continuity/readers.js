@@ -40,9 +40,16 @@ export async function readPdfReference(file, onProgress = () => {}) {
           if (!value) continue;
           if (previous) {
             const gap = item.x - (previous.x + previous.width);
-            const threshold = Math.max(1.5, Math.min(5, Math.min(item.fontSize, previous.fontSize) * 0.22));
+            const font = Math.max(1, Math.min(item.fontSize, previous.fontSize));
+            // PDF text layers frequently split adjacent words into separate items.
+            // A strict positive-gap threshold loses spaces when glyph boxes touch.
+            const threshold = Math.max(0.15, Math.min(1.25, font * 0.075));
+            const nearBoundary = gap >= -(font * 0.12);
+            const leftChar = text.slice(-1);
+            const rightChar = value.charAt(0);
+            const lexicalBoundary = /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(leftChar) && /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(rightChar);
             const alreadySpaced = /\s$/.test(text) || /^\s/.test(item.text);
-            if (!alreadySpaced && gap > threshold) text += " ";
+            if (!alreadySpaced && (gap > threshold || (lexicalBoundary && nearBoundary))) text += " ";
           }
           text += value;
           previous = item;
