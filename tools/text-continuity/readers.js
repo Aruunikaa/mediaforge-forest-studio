@@ -41,8 +41,11 @@ export async function readPdfReference(file, onProgress = () => {}) {
           if (previous) {
             const gap = item.x - (previous.x + previous.width);
             const threshold = Math.max(1.5, Math.min(5, Math.min(item.fontSize, previous.fontSize) * 0.22));
-            const alreadySpaced = /\s$/.test(text) || /^\s/.test(item.text);
-            if (!alreadySpaced && gap > threshold) text += " ";
+            const alreadySpaced = /\\s$/.test(text) || /^\\s/.test(item.text);
+            const sentenceBoundary = /[.!?…,:;]$/.test(previous.text.trim()) && /^\\p{Lu}/u.test(value);
+            // Preserve a word boundary after punctuation even when PDF glyph geometry
+            // reports a gap smaller than the ordinary spacing threshold.
+            if (!alreadySpaced && (gap > threshold || sentenceBoundary)) text += " ";
           }
           text += value;
           previous = item;
@@ -84,7 +87,8 @@ function getTextWithoutNoise(element) {
 export async function readEpubTarget(file, onProgress = () => {}) {
   if (!file || !/\.epub$/i.test(file.name)) throw new Error("Pilih file EPUB yang valid.");
   if (!window.JSZip) throw new Error("JSZip tidak tersedia.");
-  const zip = await JSZip.loadAsync(file);
+  const sourceBytes = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(sourceBytes);
   const containerFile = zip.file("META-INF/container.xml");
   if (!containerFile) throw new Error("EPUB tidak memiliki META-INF/container.xml.");
   const parser = new DOMParser();
@@ -161,9 +165,69 @@ export async function readEpubTarget(file, onProgress = () => {}) {
   }
   if (!totalFiles) throw new Error("Tidak ada dokumen XHTML valid yang ditemukan dalam spine EPUB.");
   return {
-    name: file.name, zip, opfPath, spine, documents, paragraphs,
+    name: file.name, zip, sourceBytes, opfPath, spine, documents, paragraphs,
     totalFiles, skippedFiles, recoveredFiles: documents.filter(d => d.recoveredHtml).length,
     totalParagraphs: paragraphs.length, totalHeadings,
     sample: paragraphs.slice(0, 12)
   };
 }
+
+/**
+ * Export a repaired copy. Only blocks with one non-empty text node are changed;
+ * complex inline markup is skipped to avoid flattening or damaging formatting.
+ */
+export async function writeRepairedEpub(epub, selectedRepairs, onProgress = () => {}) {
+  if (!epub?.zip || !epub?.opfPath) throw new Error("Data EPUB belum tersedia. Baca ulang file EPUB.");
+  const repairs = Array.isArray(selectedRepairs) ? selectedRepairs : [];
+  if (!repairs.length) throw new Error("Pilih minimal satu usulan perbaikan terlebih dahulu.");
+  const byFile = new Map();
+  for (const repair of repairs) {
+    if (!repair?.file || !Number.isInteger(repair.blockIndex) || typeof repair.proposal !== "string") continue;
+    if (!byFile.has(repair.file)) byFile.set(repair.file, new Map());
+    byFile.get(repair.file).set(repair.blockIndex, repair.proposal);
+  }
+  if (!byFile.size) throw new Error("Tidak ada usulan perbaikan yang valid untuk diekspor.");
+
+  const workingZip = await JSZip.loadAsync(epub.sourceBytes || await epub.zip.generateAsync({ type: "uint8array" }));
+  const parser = new DOMParser(), serializer = new XMLSerializer();
+  const blockTags = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "figcaption", "dt", "dd"]);
+  let applied = 0, skipped = 0, processed = 0;
+  const files = [...byFile.entries()];
+  for (const [path, fileRepairs] of files) {
+    onProgress({ current: ++processed, total: files.length, path });
+    const entry = workingZip.file(path);
+    if (!entry) { skipped += fileRepairs.size; continue; }
+    const doc = parser.parseFromString(await entry.async("string"), "application/xhtml+xml");
+    if (doc.querySelector("parsererror")) { skipped += fileRepairs.size; continue; }
+    const body = doc.getElementsByTagNameNS("*", "body")[0] || doc.documentElement;
+    const blocks = [...body.getElementsByTagName("*")].filter(el => {
+      const tag = (el.localName || el.nodeName.split(":").pop()).toLowerCase();
+      return blockTags.has(tag) && !el.closest("nav");
+    });
+    let changed = false;
+    for (const [blockIndex, replacement] of fileRepairs.entries()) {
+      const element = blocks[blockIndex];
+      if (!element || !replacement.trim()) { skipped++; continue; }
+      const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      while (walker.nextNode()) if (walker.currentNode.nodeValue?.trim()) textNodes.push(walker.currentNode);
+      if (textNodes.length !== 1) { skipped++; continue; }
+      textNodes[0].nodeValue = replacement;
+      applied++; changed = true;
+    }
+    if (changed) workingZip.file(path, serializer.serializeToString(doc));
+  }
+  if (!applied) throw new Error(`Tidak ada blok yang bisa diterapkan dengan aman. ${skipped} blok dilewati karena struktur XHTML kompleks atau tidak valid.`);
+  const mimeEntry = workingZip.file("mimetype");
+  if (mimeEntry) {
+    const mimeText = await mimeEntry.async("string");
+    // Updating the existing entry preserves its original first-entry position.
+    workingZip.file("mimetype", mimeText, { compression: "STORE" });
+  }
+  const blob = await workingZip.generateAsync({
+    type: "blob", mimeType: "application/epub+zip",
+    compression: "DEFLATE", compressionOptions: { level: 6 }
+  });
+  return { blob, applied, skipped, requested: repairs.length };
+}
+
