@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-21-text-continuity-phase1",
+  "build": "2026-12-21-text-continuity-phase2",
   "notes": [
+    "Text Continuity Repair Phase 2: tolerant read-only XHTML recovery, PDF-to-EPUB paragraph candidate matching, text difference classification, and manual review proposals.",
     "Text Continuity Repair Phase 1: added local PDF text extraction and EPUB OPF/spine/XHTML reader with inspection previews; no source files are modified.",
     "Hotfix 10: relaxed vector cell/grid grouping for report tables with merged headers and fragmented borders; improved glyph-box text intersection; added aligned-column text fallback while filtering ordinary prose.",
     "Hotfix 9: expanded PDF.js operator-list grid extraction for fill/eoFill paths and transformed paths; added per-page line/candidate diagnostics and + Add manual table fallback. Product version remains 0.9.0.",
@@ -27,9 +28,10 @@
     "toc_manager": "local-epub-nav-editor",
     "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
     "pdf_table_capture": "vector-grid-detection-manual-bounds-high-resolution-canvas-crop",
-    "text_continuity_repair": "phase1-local-pdf-epub-readers"
+    "text_continuity_repair": "phase2-local-pdf-epub-matching-diff-proposals-readonly"
   },
   "release_notes": [
+    "Text Continuity Repair Phase 2: paragraph matching, confidence classification, spacing/hyphenation diagnostics, and read-only repair proposals.",
     "Text Continuity Repair Phase 1: PDF reference reader, EPUB target reader, reading-order inspection, and text previews.",
     "PDF Table Capture Hotfix 10: improved report-style table detection, merged/subheader tolerance, multiline text inclusion, and text-alignment fallback for incomplete vector grids.",
     "PDF Table Capture Hotfix 9: recognizes filled vector grid borders, preserves save/restore and transform state, reports horizontal/vertical segment and box counts, and supports manual page/bounds capture.",

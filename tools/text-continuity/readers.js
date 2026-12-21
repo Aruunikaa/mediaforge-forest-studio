@@ -123,13 +123,21 @@ export async function readEpubTarget(file, onProgress = () => {}) {
     const entry = zip.file(path);
     if (!entry) { skippedFiles++; continue; }
     const raw = await entry.async("string");
-    const doc = parser.parseFromString(raw, "application/xhtml+xml");
-    if (doc.querySelector("parsererror")) {
-      documents.push({ path, validXml: false, paragraphCount: 0, headingCount: 0 });
-      skippedFiles++;
-      continue;
+    let doc = parser.parseFromString(raw, "application/xhtml+xml");
+    let validXml = !doc.querySelector("parsererror");
+    let recoveredHtml = false;
+    if (!validXml) {
+      // Recovery is read-only: parse a temporary copy as HTML so malformed XHTML
+      // can still be inspected. The original ZIP entry is never rewritten here.
+      doc = parser.parseFromString(raw, "text/html");
+      recoveredHtml = !!doc && !!doc.body;
+      if (!recoveredHtml) {
+        documents.push({ path, validXml: false, recoveredHtml: false, paragraphCount: 0, headingCount: 0 });
+        skippedFiles++;
+        continue;
+      }
     }
-    const body = doc.getElementsByTagNameNS("*", "body")[0] || doc.documentElement;
+    const body = doc.getElementsByTagNameNS("*", "body")[0] || doc.body || doc.documentElement;
     const blocks = [...body.getElementsByTagName("*")].filter(el => {
       const tag = (el.localName || el.nodeName.split(":").pop()).toLowerCase();
       return blockTags.has(tag) && !el.closest("nav");
@@ -148,13 +156,14 @@ export async function readEpubTarget(file, onProgress = () => {}) {
       localParagraphs++;
       if (/^h[1-6]$/.test(tag)) { localHeadings++; totalHeadings++; }
     }
-    documents.push({ path, validXml: true, paragraphCount: localParagraphs, headingCount: localHeadings });
+    documents.push({ path, validXml, recoveredHtml, paragraphCount: localParagraphs, headingCount: localHeadings });
     totalFiles++;
   }
   if (!totalFiles) throw new Error("Tidak ada dokumen XHTML valid yang ditemukan dalam spine EPUB.");
   return {
     name: file.name, zip, opfPath, spine, documents, paragraphs,
-    totalFiles, skippedFiles, totalParagraphs: paragraphs.length, totalHeadings,
+    totalFiles, skippedFiles, recoveredFiles: documents.filter(d => d.recoveredHtml).length,
+    totalParagraphs: paragraphs.length, totalHeadings,
     sample: paragraphs.slice(0, 12)
   };
 }
