@@ -64,21 +64,45 @@ function similarity(a, b, candidate) {
 }
 function makePdfCandidates(pdf) {
   const candidates = [];
+  const addCandidate = (page, start, count, text, position) => {
+    const key = compact(text);
+    if (key.length < 18 || key.length > 2400) return;
+    candidates.push({
+      page: page.page, startLine: start + 1, endLine: start + count,
+      text, key, grams: bigrams(text), length: key.length,
+      tokens: [...new Set(tokenize(text).filter(t => !STOP.has(t)))],
+      position
+    });
+  };
   for (const page of pdf.pages || []) {
     const lines = (page.lines || []).filter(Boolean);
     for (let start = 0; start < lines.length; start++) {
-      let text = "";
+      let rawText = "";
       for (let count = 1; count <= 12 && start + count <= lines.length; count++) {
-        text = text ? `${text} ${lines[start + count - 1]}` : lines[start];
-        const key = compact(text);
-        if (key.length < 18) continue;
-        if (key.length > 2400) break;
-        candidates.push({
-          page: page.page, startLine: start + 1, endLine: start + count,
-          text, key, grams: bigrams(text), length: key.length,
-          tokens: [...new Set(tokenize(text).filter(t => !STOP.has(t)))],
-          position: candidates.length
-        });
+        const line = lines[start + count - 1];
+        rawText = rawText ? `${rawText} ${line}` : line;
+        if (compact(rawText).length > 2400) break;
+        const position = candidates.length;
+        addCandidate(page, start, count, rawText, position);
+
+        // PDF line-wrap hyphenation: keep the literal candidate, but also create
+        // a dehyphenated alternative when a line ends in a hyphen and the next
+        // line begins with a lowercase continuation. Ranking against the EPUB
+        // text decides which representation is actually supported.
+        if (count > 1) {
+          const previousLine = lines[start + count - 2].trimEnd();
+          const currentLine = line.trimStart();
+          if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
+              /^[a-zà-öø-ÿ]/u.test(currentLine)) {
+            const dehyphenated = rawText.replace(
+              /[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s+([a-zà-öø-ÿ])/u,
+              "$1"
+            );
+            if (dehyphenated !== rawText) {
+              addCandidate(page, start, count, dehyphenated, position);
+            }
+          }
+        }
       }
     }
   }

@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-21-text-continuity-phase3-hotfix1",
+  "build": "2026-12-21-text-continuity-phase3-hotfix2",
   "notes": [
+    "Hotfix 2: PDF line-end hyphenation is tested in both literal and dehyphenated forms to avoid false repair proposals.",
     "Hotfix: async matching yields to the browser, caps candidate shortlist, and caches PDF page-line lookup to prevent unresponsive UI.",
     "Text Continuity Repair Phase 3: sequence-aware hybrid matching with weighted word overlap, character similarity, length fit, and neighboring-block context; analysis remains read-only.",
     "Text Continuity Repair Phase 2: tolerant read-only XHTML recovery, PDF-to-EPUB paragraph candidate matching, text difference classification, and manual review proposals.",
@@ -30,9 +31,10 @@
     "toc_manager": "local-epub-nav-editor",
     "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
     "pdf_table_capture": "vector-grid-detection-manual-bounds-high-resolution-canvas-crop",
-    "text_continuity_repair": "phase3-responsive-async-shortlist-context-matching-readonly"
+    "text_continuity_repair": "phase3-responsive-matching-with-pdf-line-end-hyphenation-variants"
   },
   "release_notes": [
+    "Hotfix 2: PDF line-end hyphenation is tested in both literal and dehyphenated forms to avoid false repair proposals.",
     "Hotfix: async matching yields to the browser, caps candidate shortlist, and caches PDF page-line lookup to prevent unresponsive UI.",
     "Text Continuity Repair Phase 3: reduce false matches by using monotonic PDF reading order, neighboring paragraph context, weighted token similarity, and stricter confidence gates.",
     "Text Continuity Repair Phase 2: paragraph matching, confidence classification, spacing/hyphenation diagnostics, and read-only repair proposals.",
@@ -55,6 +57,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Hotfix 2: PDF line-end hyphenation is tested in both literal and dehyphenated forms to avoid false repair proposals.",
     "Hotfix: async matching yields to the browser, caps candidate shortlist, and caches PDF page-line lookup to prevent unresponsive UI.",
     "Text Continuity Repair Phase 3: sequence-aware matching and context-supported confidence classification.",
     "Fix Footnote Manager XHTML export: emit a real newline after XML declaration instead of literal backslash-n; improve Chromium parser line/column diagnostics.",
