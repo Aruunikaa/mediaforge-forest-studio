@@ -1,5 +1,5 @@
-const CACHE='mediaforge-static-pixel-arcade-v5-20261218';
-const ASSETS=['./','./index.html','./styles.css','./app.js','./table-capture.js','./manifest.webmanifest','./version.json','./vendor/jszip.min.js','./vendor/pdfjs/pdf.mjs','./vendor/pdfjs/pdf.worker.mjs','./vendor/pdfjs/pdf.renderer.mjs','./vendor/pdfjs/pdf.sandbox.mjs','./vendor/pdfjs/LICENSE','./tools/vendor-pdfjs.ps1','./icons/icon-192.png','./icons/icon-512.png'];
+const CACHE='mediaforge-static-text-continuity-phase1-20261221';
+const ASSETS=['./','./index.html','./styles.css','./app.js','./tools/text-continuity/readers.js','./table-capture.js','./manifest.webmanifest','./version.json','./vendor/jszip.min.js','./vendor/pdfjs/pdf.mjs','./vendor/pdfjs/pdf.worker.mjs','./vendor/pdfjs/pdf.renderer.mjs','./vendor/pdfjs/pdf.sandbox.mjs','./vendor/pdfjs/LICENSE','./tools/vendor-pdfjs.ps1','./icons/icon-192.png','./icons/icon-512.png'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));
 });
