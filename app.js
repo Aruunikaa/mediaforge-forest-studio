@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $=s=>document.querySelector(s), content=$('#content');
-const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
+const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],textcontinuity:['Text Continuity Repair','Compare PDF reference text with EPUB content before making safe repairs.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)};
 function go(id){document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('#heading').textContent=titles[id][0];$('#lede').textContent=titles[id][1];render[id]();enhanceFileInputs();}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));
@@ -11,7 +11,7 @@ const enhanceFileInputs=()=>{content.querySelectorAll('input[type=file]').forEac
 const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 const render={};
 render.home=()=>{content.innerHTML=`<div class="hero"><h2>Make the work flow.</h2><p>MediaForge is moving to a local-first web app. Your documents stay on your device. No AI processing and no document uploads.</p></div><div class="grid">
-${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['rotate','↻','Image Rotator','Rotate image batches'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates'],['toc','☷','TOC Manager','Edit EPUB navigation and table of contents'],['epubqc','✓','EPUB QC Checker','Validate with official EPUBCheck 5.3.0'],['pdfcapture','▦','PDF Table Capture','Capture tables with selectable PDF text']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
+${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['rotate','↻','Image Rotator','Rotate image batches'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates'],['toc','☷','TOC Manager','Edit EPUB navigation and table of contents'],['epubqc','✓','EPUB QC Checker','Validate with official EPUBCheck 5.3.0'],['pdfcapture','▦','PDF Table Capture','Capture tables with selectable PDF text'],['textcontinuity','⇄','Text Continuity Repair','Compare PDF reference and EPUB text']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
 // Smart Regex: local port of the desktop HTML pattern analyzer.
 function splitRegexSamples(source){
  const lines=source.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -1100,6 +1100,64 @@ render.pdfcapture=async()=>{
    }catch(e){console.error(e);status.textContent='Gagal memproses PDF: '+(e.message||e);summary.textContent='Proses gagal.';}
    finally{scan.disabled=false;}
  };
+};
+
+
+render.textcontinuity=()=>{
+content.innerHTML=`<section class="panel">
+ <div class="panel-head"><div><h2>Text Continuity Repair</h2><p>Phase 1 · Baca PDF sebagai referensi dan EPUB sebagai target. Tahap ini hanya mengekstrak serta menampilkan struktur teks; file sumber tidak diubah.</p></div></div>
+ <div class="grid two">
+  <label class="field"><span>PDF Reference</span><input class="input" id="tcrPdf" type="file" accept=".pdf,application/pdf"><small class="hint">PDF harus memiliki selectable text. PDF scan belum didukung pada tahap ini.</small></label>
+  <label class="field"><span>EPUB Target</span><input class="input" id="tcrEpub" type="file" accept=".epub,application/epub+zip"><small class="hint">Membaca OPF, spine, dan blok teks XHTML sesuai urutan bacaan.</small></label>
+ </div>
+ <div class="row" style="margin-top:14px"><button class="btn primary" id="tcrAnalyze">Analyze & Read Files</button><button class="btn" id="tcrReset">Reset</button><span class="hint" id="tcrStatus">Pilih kedua file untuk memulai.</span></div>
+ <div id="tcrStats" class="grid" style="margin-top:16px"></div>
+</section>
+<section class="panel" style="margin-top:16px">
+ <div class="panel-head"><div><h3>PDF Reference · Text extraction</h3><p class="hint" id="tcrPdfMeta">Belum ada PDF yang dibaca.</p></div></div>
+ <div id="tcrPdfPreview" class="tcr-preview"><p class="hint">Preview baris teks PDF akan muncul di sini.</p></div>
+</section>
+<section class="panel" style="margin-top:16px">
+ <div class="panel-head"><div><h3>EPUB Target · Reading order</h3><p class="hint" id="tcrEpubMeta">Belum ada EPUB yang dibaca.</p></div></div>
+ <div id="tcrEpubPreview" class="tcr-preview"><p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p></div>
+</section>
+<section class="panel" style="margin-top:16px">
+ <h3>Phase 1 boundary</h3>
+ <p class="hint">Belum ada koreksi atau ekspor pada tahap ini. Setelah ekstraksi kedua sumber stabil, tahap berikutnya adalah paragraph matching, text diff, dan repair proposal. PDF scan, OCR, serta pemetaan halaman-ke-file XHTML belum termasuk.</p>
+</section>`;
+const pdfInput=$('#tcrPdf'),epubInput=$('#tcrEpub'),run=$('#tcrAnalyze'),reset=$('#tcrReset'),status=$('#tcrStatus');
+const stats=$('#tcrStats'),pdfMeta=$('#tcrPdfMeta'),epubMeta=$('#tcrEpubMeta'),pdfPreview=$('#tcrPdfPreview'),epubPreview=$('#tcrEpubPreview');
+let pdfResult=null,epubResult=null;
+const readers=()=>import('./tools/text-continuity/readers.js');
+const escHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const renderStats=()=>{
+ const cards=[
+  ['PDF pages',pdfResult?.pageCount??'—',pdfResult?`${pdfResult.pagesWithText} halaman berisi teks`: 'Menunggu PDF'],
+  ['PDF text lines',pdfResult?.totalLines??'—',pdfResult?`${pdfResult.totalItems} text items`: 'Menunggu PDF'],
+  ['EPUB XHTML files',epubResult?.totalFiles??'—',epubResult?`${epubResult.skippedFiles} dilewati/tidak valid`: 'Menunggu EPUB'],
+  ['EPUB text blocks',epubResult?.totalParagraphs??'—',epubResult?`${epubResult.totalHeadings} heading`: 'Menunggu EPUB']
+ ];
+ stats.innerHTML=cards.map(c=>`<div class="metric"><b>${c[1]}</b><small>${c[0]}</small><small class="hint">${c[2]}</small></div>`).join('');
+};
+run.onclick=async()=>{
+ const pf=pdfInput.files?.[0],ef=epubInput.files?.[0];
+ if(!pf||!ef){toast('Pilih PDF dan EPUB terlebih dahulu.');return;}
+ run.disabled=true;pdfResult=epubResult=null;stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
+ try{
+  const api=await readers();
+  status.textContent='Membaca PDF…';
+  pdfResult=await api.readPdfReference(pf,p=>{status.textContent=`Membaca PDF · halaman ${p.current}/${p.total}…`;});
+  pdfMeta.textContent=`${pdfResult.name} · ${pdfResult.pageCount} halaman · ${pdfResult.totalItems} text items · ${pdfResult.totalLines} baris`;
+  pdfPreview.innerHTML=pdfResult.sample.map(page=>`<article class="tcr-sample"><div class="row" style="justify-content:space-between"><b>Page ${page.page}</b><small>${page.lines.length} baris</small></div>${page.lines.slice(0,12).map(line=>`<div>${escHtml(line)}</div>`).join('')}${page.lines.length>12?`<small class="hint">… ${page.lines.length-12} baris lainnya</small>`:''}</article>`).join('');
+  status.textContent='Membaca struktur EPUB…';
+  epubResult=await api.readEpubTarget(ef,p=>{status.textContent=`Membaca EPUB · dokumen ${p.current}/${p.total}…`;});
+  epubMeta.textContent=`${epubResult.name} · ${epubResult.totalFiles} XHTML valid · ${epubResult.totalParagraphs} blok teks · ${epubResult.spine.length} item spine`;
+  epubPreview.innerHTML=`<div class="tcr-docs">${epubResult.documents.map(d=>`<div class="tcr-doc"><span>${escHtml(d.path)}</span><small>${d.validXml?`${d.paragraphCount} blok · ${d.headingCount} heading`:'XML tidak valid'}</small></div>`).join('')}</div><div class="tcr-samples"><b>Contoh blok teks pertama</b>${epubResult.sample.map(p=>`<article class="tcr-sample"><div class="row" style="justify-content:space-between"><b>${escHtml(p.tag.toUpperCase())}</b><small>${escHtml(p.file)}</small></div><div>${escHtml(p.text)}</div></article>`).join('')}</div>`;
+  renderStats();status.textContent='Ekstraksi selesai. Belum ada perubahan pada file sumber.';
+ }catch(e){console.error(e);status.textContent='Gagal membaca file: '+e.message;toast(e.message);renderStats();}
+ finally{run.disabled=false;}
+};
+reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=null;stats.innerHTML='';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih kedua file untuk memulai.';};
 };
 
 go('home');

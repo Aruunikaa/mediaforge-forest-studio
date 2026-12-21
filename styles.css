@@ -266,3 +266,14 @@ h1 { font-size: clamp(15px, 2vw, 20px); }
   font-family: var(--mf-pixel-font) !important;
   line-height: 1.9;
 }
+
+
+/* Text Continuity Repair · Phase 1 */
+.tcr-preview{display:grid;gap:10px;max-height:560px;overflow:auto}
+.tcr-sample{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface, #fff);line-height:1.65;overflow-wrap:anywhere}
+.tcr-sample .row{margin-bottom:7px}
+.tcr-docs{display:grid;gap:6px}
+.tcr-doc{display:flex;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}
+.tcr-doc span{font-size:13px;min-width:0}
+.tcr-doc small{color:var(--muted);white-space:nowrap}
+.tcr-samples{display:grid;gap:8px;margin-top:14px}
