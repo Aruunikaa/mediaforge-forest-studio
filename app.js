@@ -1126,6 +1126,7 @@ content.innerHTML=`<section class="panel">
  <div id="tcrMatchStats" class="grid" style="margin-bottom:14px"></div>
  <div class="warning" style="margin:10px 0">Repair Engine V1 hanya mengizinkan blok XHTML valid dengan satu text node polos. Blok berisi span/bold/tag inline, dokumen hasil recovery, dan kandidat PDF lintas halaman akan dilewati. Bisa pilih manual, pilih semua yang aman, atau langsung perbaiki semua kandidat yang lolos pemeriksaan struktur.</div>
  <div class="row" style="margin:10px 0;justify-content:space-between;flex-wrap:wrap"><span class="hint" id="tcrRepairSummary">Belum ada kandidat yang diperiksa untuk ekspor.</span><div class="row"><button class="btn" id="tcrSelectAllEligible" disabled>Pilih semua yang aman</button><button class="btn" id="tcrSelectNone" disabled>Batalkan pilihan</button><button class="btn primary" id="tcrExportAllSafe" disabled>Perbaiki semua yang aman</button><button class="btn primary" id="tcrExportRepair" disabled>Export pilihan</button></div></div>
+ <div class="row" style="margin:0 0 12px;align-items:end;flex-wrap:wrap"><label class="field" style="max-width:360px"><span>Target file XHTML</span><select class="input" id="tcrFileSelect" disabled><option value="">Pilih file XHTML…</option></select></label><button class="btn" id="tcrSelectFile" disabled>Pilih semua kandidat di file</button><button class="btn" id="tcrDeselectFile" disabled>Batalkan pilihan file</button><button class="btn primary" id="tcrExportFile" disabled>Perbaiki file ini</button></div>
  <div class="row" style="margin-bottom:12px"><label class="field" style="max-width:260px"><span>Filter hasil</span><select class="input" id="tcrFilter"><option value="all">Semua hasil</option><option value="matched">Cocok / kandidat kuat</option><option value="review">Perlu pemeriksaan</option><option value="unmatched">Belum cocok</option><option value="proposal">Ada usulan perbaikan</option></select></label><span class="hint" id="tcrResultMeta"></span></div>
  <div id="tcrMatches" class="tcr-matches"></div>
 </section>
@@ -1167,13 +1168,22 @@ const renderWordDiff=(target,reference)=>{
 };
 const eligibleResults=()=> (matchResult?.results||[]).filter(r=>r.proposal&&repairResult?.eligible?.[r.block.id]?.ok);
 const updateRepairControls=()=>{
- const eligible=eligibleResults();
+ const eligible=eligibleResults(),fileSelect=$("#tcrFileSelect");
  const summary=$("#tcrRepairSummary"),exportBtn=$("#tcrExportRepair"),allBtn=$("#tcrSelectAllEligible"),noneBtn=$("#tcrSelectNone"),autoBtn=$("#tcrExportAllSafe");
+ const previous=fileSelect?.value||"",files=[...new Set(eligible.map(r=>r.block.file))].sort();
+ if(fileSelect){
+  fileSelect.innerHTML='<option value="">Pilih file XHTML…</option>'+files.map(file=>'<option value="'+escHtml(file)+'">'+escHtml(file)+'</option>').join('');
+  if(files.includes(previous))fileSelect.value=previous;
+ }
+ const file=fileSelect?.value||"",fileRows=file?eligible.filter(r=>r.block.file===file):[],fileSelected=fileRows.filter(r=>repairSelection.has(r.block.id)).length;
  if(summary)summary.textContent=repairSelection.size+" blok dipilih · "+eligible.length+" blok aman tersedia · "+(repairResult?.summary.skipped||0)+" dilewati.";
  if(exportBtn)exportBtn.disabled=!repairSelection.size;
  if(allBtn)allBtn.disabled=!eligible.length||repairSelection.size===eligible.length;
  if(noneBtn)noneBtn.disabled=!repairSelection.size;
  if(autoBtn)autoBtn.disabled=!eligible.length;
+ $("#tcrSelectFile").disabled=!file||!fileRows.length||fileSelected===fileRows.length;
+ $("#tcrDeselectFile").disabled=!file||!fileSelected;
+ $("#tcrExportFile").disabled=!file||!fileRows.length;
  matchesEl.querySelectorAll("[data-tcr-repair]").forEach(box=>{box.checked=repairSelection.has(box.dataset.tcrRepair);});
 };
 const renderMatches=()=>{
@@ -1242,6 +1252,17 @@ matchesEl.addEventListener('change',e=>{
 });
 $('#tcrSelectAllEligible').onclick=()=>{eligibleResults().forEach(r=>repairSelection.add(r.block.id));renderMatches();toast('Semua kandidat yang lolos pemeriksaan struktur dipilih.');};
 $('#tcrSelectNone').onclick=()=>{repairSelection.clear();renderMatches();};
+$('#tcrFileSelect').onchange=updateRepairControls;
+$('#tcrSelectFile').onclick=()=>{
+ const file=$('#tcrFileSelect').value;if(!file)return;
+ eligibleResults().filter(r=>r.block.file===file).forEach(r=>repairSelection.add(r.block.id));
+ renderMatches();toast('Semua kandidat aman di file tersebut dipilih.');
+};
+$('#tcrDeselectFile').onclick=()=>{
+ const file=$('#tcrFileSelect').value;if(!file)return;
+ eligibleResults().filter(r=>r.block.file===file).forEach(r=>repairSelection.delete(r.block.id));
+ renderMatches();toast('Pilihan kandidat dari file tersebut dibatalkan.');
+};
 const exportRepair=async(ids,button,message)=>{
  if(!ids.length)return toast('Tidak ada kandidat aman untuk diperbaiki.');
  button.disabled=true;status.textContent=message;
@@ -1257,7 +1278,12 @@ const exportRepair=async(ids,button,message)=>{
 };
 $('#tcrExportRepair').onclick=()=>exportRepair([...repairSelection],$('#tcrExportRepair'),'Menerapkan pilihan dan membangun EPUB baru…');
 $('#tcrExportAllSafe').onclick=()=>exportRepair(eligibleResults().map(r=>r.block.id),$('#tcrExportAllSafe'),'Memperbaiki semua kandidat yang lolos pemeriksaan struktur…');
-reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;$('#tcrSelectAllEligible').disabled=true;$('#tcrSelectNone').disabled=true;$('#tcrExportAllSafe').disabled=true;stats.innerHTML='';matchStats.innerHTML='';matchesEl.innerHTML='';resultsPanel.style.display='none';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih PDF dan EPUB untuk memulai.';matchBtn.disabled=true;};
+$('#tcrExportFile').onclick=()=>{
+ const file=$('#tcrFileSelect').value;if(!file)return;
+ const ids=eligibleResults().filter(r=>r.block.file===file).map(r=>r.block.id);
+ exportRepair(ids,$('#tcrExportFile'),'Memperbaiki kandidat aman dari '+file+'…');
+};
+reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;$('#tcrSelectAllEligible').disabled=true;$('#tcrSelectNone').disabled=true;$('#tcrExportAllSafe').disabled=true;$('#tcrFileSelect').innerHTML='<option value="">Pilih file XHTML…</option>';$('#tcrFileSelect').disabled=true;$('#tcrSelectFile').disabled=true;$('#tcrDeselectFile').disabled=true;$('#tcrExportFile').disabled=true;stats.innerHTML='';matchStats.innerHTML='';matchesEl.innerHTML='';resultsPanel.style.display='none';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih PDF dan EPUB untuk memulai.';matchBtn.disabled=true;};
 };
 
 go('home');
