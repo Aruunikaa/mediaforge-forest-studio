@@ -1124,19 +1124,23 @@ content.innerHTML=`<section class="panel">
 <section class="panel" id="tcrResultsPanel" style="margin-top:16px;display:none">
  <div class="panel-head"><div><h3>Matching & Repair Proposals</h3><p class="hint">Pasangan dengan keyakinan tinggi ditampilkan sebagai kandidat. Tidak ada perubahan yang diterapkan.</p></div></div>
  <div id="tcrMatchStats" class="grid" style="margin-bottom:14px"></div>
+ <div class="warning" style="margin:10px 0">Repair Engine V1 hanya mengizinkan blok XHTML valid dengan satu text node polos. Blok berisi span/bold/tag inline, dokumen hasil recovery, dan kandidat PDF lintas halaman akan dilewati. Bisa pilih manual, pilih semua yang aman, atau langsung perbaiki semua kandidat yang lolos pemeriksaan struktur.</div>
+ <div class="row" style="margin:10px 0;justify-content:space-between;flex-wrap:wrap"><span class="hint" id="tcrRepairSummary">Belum ada kandidat yang diperiksa untuk ekspor.</span><div class="row"><button class="btn" id="tcrSelectAllEligible" disabled>Pilih semua yang aman</button><button class="btn" id="tcrSelectNone" disabled>Batalkan pilihan</button><button class="btn primary" id="tcrExportAllSafe" disabled>Perbaiki semua yang aman</button><button class="btn primary" id="tcrExportRepair" disabled>Export pilihan</button></div></div>
  <div class="row" style="margin-bottom:12px"><label class="field" style="max-width:260px"><span>Filter hasil</span><select class="input" id="tcrFilter"><option value="all">Semua hasil</option><option value="matched">Cocok / kandidat kuat</option><option value="review">Perlu pemeriksaan</option><option value="unmatched">Belum cocok</option><option value="proposal">Ada usulan perbaikan</option></select></label><span class="hint" id="tcrResultMeta"></span></div>
  <div id="tcrMatches" class="tcr-matches"></div>
 </section>
 <section class="panel" style="margin-top:16px">
- <h3>Batas keamanan Phase 2</h3>
- <p class="hint">Tahap ini hanya membaca dan membandingkan. Usulan teks berasal dari PDF, tetapi belum diterapkan ke XHTML. Perbaikan struktur tag, pemetaan halaman-ke-file, OCR, dan ekspor EPUB hasil repair dikerjakan pada tahap lanjutan setelah kualitas matching diuji.</p>
+ <h3>Batas keamanan Repair Engine V1</h3>
+ <p class="hint">Pilih hanya usulan yang sudah diperiksa secara visual. Mesin ini tidak mengubah blok dengan markup inline atau hasil recovery HTML, tidak menggabungkan teks melewati batas halaman PDF, dan selalu membuat file EPUB baru. Jalankan EPUBCheck pada hasil ekspor sebelum dipakai untuk produksi.</p>
 </section>`;
 const pdfInput=$('#tcrPdf'),epubInput=$('#tcrEpub'),run=$('#tcrAnalyze'),matchBtn=$('#tcrMatch'),reset=$('#tcrReset'),status=$('#tcrStatus');
 const stats=$('#tcrStats'),pdfMeta=$('#tcrPdfMeta'),epubMeta=$('#tcrEpubMeta'),pdfPreview=$('#tcrPdfPreview'),epubPreview=$('#tcrEpubPreview');
 const resultsPanel=$('#tcrResultsPanel'),matchStats=$('#tcrMatchStats'),matchesEl=$('#tcrMatches'),filter=$('#tcrFilter'),resultMeta=$('#tcrResultMeta');
-let pdfResult=null,epubResult=null,matchResult=null;
+let pdfResult=null,epubResult=null,matchResult=null,repairResult=null;
+const repairSelection=new Set();
 const readers=()=>import('./tools/text-continuity/readers.js');
 const matcher=()=>import('./tools/text-continuity/matcher.js');
+const repairApi=()=>import('./tools/text-continuity/repair.js');
 const escHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const renderStats=()=>{
  const cards=[
@@ -1161,6 +1165,17 @@ const renderWordDiff=(target,reference)=>{
  }
  return '<div class="tcr-diff-grid"><div><small class="hint">EPUB · bagian yang tidak ada di PDF ditandai merah</small><p style="white-space:pre-wrap;line-height:1.8">'+left.join('')+'</p></div><div><small class="hint">PDF · bagian yang tidak ada di EPUB ditandai hijau</small><p style="white-space:pre-wrap;line-height:1.8">'+right.join('')+'</p></div></div>';
 };
+const eligibleResults=()=> (matchResult?.results||[]).filter(r=>r.proposal&&repairResult?.eligible?.[r.block.id]?.ok);
+const updateRepairControls=()=>{
+ const eligible=eligibleResults();
+ const summary=$("#tcrRepairSummary"),exportBtn=$("#tcrExportRepair"),allBtn=$("#tcrSelectAllEligible"),noneBtn=$("#tcrSelectNone"),autoBtn=$("#tcrExportAllSafe");
+ if(summary)summary.textContent=repairSelection.size+" blok dipilih · "+eligible.length+" blok aman tersedia · "+(repairResult?.summary.skipped||0)+" dilewati.";
+ if(exportBtn)exportBtn.disabled=!repairSelection.size;
+ if(allBtn)allBtn.disabled=!eligible.length||repairSelection.size===eligible.length;
+ if(noneBtn)noneBtn.disabled=!repairSelection.size;
+ if(autoBtn)autoBtn.disabled=!eligible.length;
+ matchesEl.querySelectorAll("[data-tcr-repair]").forEach(box=>{box.checked=repairSelection.has(box.dataset.tcrRepair);});
+};
 const renderMatches=()=>{
  if(!matchResult)return;
  const f=filter.value;
@@ -1177,13 +1192,15 @@ const renderMatches=()=>{
    <div class="tcr-diagnosis"><b>${escHtml(r.type)}</b><span>${escHtml(r.detail)}</span></div>
    ${r.candidate?`<details class="tcr-proposal" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Repair Preview · lihat perbedaan kata</summary><p class="hint">Merah = teks EPUB yang tidak ditemukan di PDF. Hijau = teks PDF yang tidak ditemukan di EPUB. Ini hanya pratinjau, belum mengubah EPUB.</p>${renderWordDiff(r.block.text,r.candidate.text)}</details>`:''}
    ${r.proposal?`<div class="tcr-proposal"><small>USULAN BERDASARKAN PDF · BELUM DITERAPKAN</small><p>${escHtml(r.proposal)}</p></div>`:''}
+   ${r.proposal?(()=>{const state=repairResult?.eligible?.[r.block.id];return state?.ok?`<label class="check" style="margin-top:10px"><input type="checkbox" data-tcr-repair="${escHtml(r.block.id)}" ${repairSelection.has(r.block.id)?'checked':''}> Pilih blok ini untuk diperbaiki</label>`:`<p class="hint" style="margin-top:10px">Tidak bisa diterapkan: ${escHtml(state?.reason||'Belum diperiksa oleh Repair Engine.')}</p>`;})():''}
   </article>`;
  }).join('')||'<p class="hint">Tidak ada hasil pada filter ini.</p>';
+ updateRepairControls();
 };
 run.onclick=async()=>{
  const pf=pdfInput.files?.[0],ef=epubInput.files?.[0];
  if(!pf||!ef){toast('Pilih PDF dan EPUB terlebih dahulu.');return;}
- run.disabled=true;matchBtn.disabled=true;pdfResult=epubResult=matchResult=null;resultsPanel.style.display='none';stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
+ run.disabled=true;matchBtn.disabled=true;pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;$('#tcrSelectAllEligible').disabled=true;$('#tcrSelectNone').disabled=true;$('#tcrExportAllSafe').disabled=true;resultsPanel.style.display='none';stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
  try{
   const api=await readers();
   status.textContent='Membaca PDF…';
@@ -1204,15 +1221,43 @@ matchBtn.onclick=async()=>{
  try{
   const api=await matcher();
   matchResult=await api.matchPdfToEpub(pdfResult,epubResult,p=>{status.textContent=`Matching teks · ${p.current}/${p.total} blok EPUB…`;});
+  status.textContent='Memeriksa batas keamanan untuk setiap usulan…';
+  const repair=await repairApi();
+  repairResult=await repair.inspectRepairCandidates(epubResult,matchResult.results);
+  repairSelection.clear();
   const c=matchResult.counts;
   matchStats.innerHTML=[['Kandidat kuat',c.matched],['Perlu review',c.review],['Belum cocok',c.unmatched],['Usulan perbaikan',c.proposals]].map(x=>`<div class="metric"><b>${x[1]}</b><small>${x[0]}</small></div>`).join('');
-  resultsPanel.style.display='block';renderMatches();status.textContent=`Matching selesai. ${c.proposals} usulan tersedia untuk diperiksa; belum ada perubahan pada EPUB.`;
+  resultsPanel.style.display='block';renderMatches();updateRepairControls();status.textContent=`Matching selesai. ${c.proposals} usulan tersedia; ${repairResult.summary.eligible} lolos pemeriksaan struktur. Bisa dipilih manual atau langsung diperbaiki sekaligus.`;
   resultsPanel.scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){console.error(e);status.textContent='Matching gagal: '+e.message;toast(e.message);}
  finally{matchBtn.disabled=false;}
 };
 filter.onchange=renderMatches;
-reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=matchResult=null;stats.innerHTML='';matchStats.innerHTML='';matchesEl.innerHTML='';resultsPanel.style.display='none';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih PDF dan EPUB untuk memulai.';matchBtn.disabled=true;};
+matchesEl.addEventListener('change',e=>{
+ const box=e.target.closest('[data-tcr-repair]');
+ if(!box)return;
+ const id=box.dataset.tcrRepair;
+ if(box.checked)repairSelection.add(id);else repairSelection.delete(id);
+ updateRepairControls();
+});
+$('#tcrSelectAllEligible').onclick=()=>{eligibleResults().forEach(r=>repairSelection.add(r.block.id));renderMatches();toast('Semua kandidat yang lolos pemeriksaan struktur dipilih.');};
+$('#tcrSelectNone').onclick=()=>{repairSelection.clear();renderMatches();};
+const exportRepair=async(ids,button,message)=>{
+ if(!ids.length)return toast('Tidak ada kandidat aman untuk diperbaiki.');
+ button.disabled=true;status.textContent=message;
+ try{
+  const api=await repairApi();
+  const output=await api.buildRepairedEpub(epubResult,matchResult.results,ids,repairResult);
+  const originalName=epubInput.files?.[0]?.name||'book.epub';
+  download(output.blob,originalName.replace(/\.epub$/i,'')+'_repaired.epub');
+  status.textContent='EPUB baru berhasil dibuat: '+output.repairedCount+' blok diperbaiki pada '+output.changedFiles+' file XHTML. File asli tidak diubah. Jalankan EPUBCheck pada hasilnya.';
+  toast('EPUB hasil perbaikan diunduh.');
+ }catch(e){console.error(e);status.textContent='Ekspor gagal: '+e.message;toast('Export failed: '+e.message);}
+ finally{updateRepairControls();}
+};
+$('#tcrExportRepair').onclick=()=>exportRepair([...repairSelection],$('#tcrExportRepair'),'Menerapkan pilihan dan membangun EPUB baru…');
+$('#tcrExportAllSafe').onclick=()=>exportRepair(eligibleResults().map(r=>r.block.id),$('#tcrExportAllSafe'),'Memperbaiki semua kandidat yang lolos pemeriksaan struktur…');
+reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;$('#tcrSelectAllEligible').disabled=true;$('#tcrSelectNone').disabled=true;$('#tcrExportAllSafe').disabled=true;stats.innerHTML='';matchStats.innerHTML='';matchesEl.innerHTML='';resultsPanel.style.display='none';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih PDF dan EPUB untuk memulai.';matchBtn.disabled=true;};
 };
 
 go('home');
