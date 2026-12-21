@@ -1239,7 +1239,7 @@ $('#tcrExportRepair').onclick=async()=>{
   const api=await repairApi();
   const output=await api.buildRepairedEpub(epubResult,matchResult.results,[...repairSelection],repairResult);
   const originalName=epubInput.files?.[0]?.name||'book.epub';
-  download(output.blob,originalName.replace(/\\.epub$/i,'')+'_repaired.epub');
+  download(output.blob,originalName.replace(/\.epub$/i,'')+'_repaired.epub');
   status.textContent=`EPUB baru berhasil dibuat: ${output.repairedCount} blok diperbaiki pada ${output.changedFiles} file XHTML. File asli tidak diubah. Jalankan EPUBCheck pada hasilnya.`;
   toast('EPUB hasil perbaikan diunduh.');
  }catch(e){console.error(e);status.textContent='Ekspor gagal: '+e.message;toast('Export failed: '+e.message);}
