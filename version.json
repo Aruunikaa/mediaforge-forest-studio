@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-21-text-continuity-pdf-spacing-fix",
+  "build": "2026-12-21-text-continuity-pdf-dehyphen-fix",
   "notes": [
     "Fix older WebView compatibility: PDF.js and matcher no longer require Unicode property-escape regex literals.",
     "Hotfix 2: PDF line-end hyphenation is tested in both literal and dehyphenated forms to avoid false repair proposals.",

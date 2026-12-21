@@ -41,21 +41,35 @@ export async function readPdfReference(file, onProgress = () => {}) {
           if (previous) {
             const gap = item.x - (previous.x + previous.width);
             const font = Math.max(1, Math.min(item.fontSize, previous.fontSize));
-            // PDF text layers frequently split adjacent words into separate items.
-            // A strict positive-gap threshold loses spaces when glyph boxes touch.
             const threshold = Math.max(0.15, Math.min(1.25, font * 0.075));
             const nearBoundary = gap >= -(font * 0.12);
             const leftChar = text.slice(-1);
             const rightChar = value.charAt(0);
             const lexicalBoundary = /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(leftChar) && /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(rightChar);
             const alreadySpaced = /\s$/.test(text) || /^\s/.test(item.text);
-            if (!alreadySpaced && (gap > threshold || (lexicalBoundary && nearBoundary))) text += " ";
+            // A PDF line-end hyphen is a typesetting wrap, not part of the word.
+            // PDF.js marks the final text item of a visual line with hasEOL.
+            if (previous.hasEOL && /[A-Za-zÀ-ÿ]{2,}-$/.test(text) && /^[A-Za-zÀ-ÿ]/.test(value)) {
+              text = text.slice(0, -1);
+            } else if (!alreadySpaced && (gap > threshold || (lexicalBoundary && nearBoundary))) {
+              // Keep a real hyphenated compound tight: "anak-anak", never "anak- anak".
+              if (!/-$/.test(text)) text += " ";
+            }
           }
           text += value;
           previous = item;
         }
         return text.trim();
       }).filter(Boolean);
+      // Join only explicit PDF.js line-wrap hyphenations. A normal hyphenated
+      // compound remains untouched because its preceding item has no hasEOL flag.
+      for (let i = 0; i < normalizedLines.length - 1; i++) {
+        if (/[A-Za-zÀ-ÿ]{2,}-$/.test(normalizedLines[i]) && /^[A-Za-zÀ-ÿ]/.test(normalizedLines[i + 1])) {
+          normalizedLines[i] = normalizedLines[i].slice(0, -1) + normalizedLines[i + 1];
+          normalizedLines.splice(i + 1, 1);
+          i--;
+        }
+      }
       totalLines += normalizedLines.length;
       pages.push({ page: pageNo, lines: normalizedLines, text: normalizedLines.join("\n") });
       page.cleanup();
