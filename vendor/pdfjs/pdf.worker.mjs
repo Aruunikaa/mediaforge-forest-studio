@@ -1201,7 +1201,7 @@ class BaseStream {
 }
 
 ;// ./src/shared/css_utils.js
-const CONTROL_CHAR_REGEXP = /\p{Cc}/u;
+const CONTROL_CHAR_REGEXP = /[\x00-\x1F\x7F-\x9F]/g;
 function isCSSString(str) {
   const quote = str[0];
   if (str.length < 2 || quote !== `"` && quote !== `'` || str.at(-1) !== quote) {
@@ -1225,7 +1225,7 @@ function serializeFontFamily(fontFamily) {
   if (isCSSString(fontFamily)) {
     return fontFamily;
   }
-  const escaped = fontFamily.replaceAll(/["\\\p{Cc}]/gu, char => char === `"` || char === "\\" ? `\\${char}` : `\\${char.codePointAt(0).toString(16)} `);
+  const escaped = fontFamily.replaceAll(/["\\\x00-\x1F\x7F-\x9F]/g, char => char === `"` || char === "\\" ? `\\${char}` : `\\${char.codePointAt(0).toString(16)} `);
   return `"${escaped}"`;
 }
 
@@ -16110,7 +16110,7 @@ function getUnicodeRangeFor(value, lastPosition = -1) {
   }
   return -1;
 }
-const SpecialCharRegExp = /^(?:(\s+)|(\p{Mn}+)|(\p{Cf}+))$/u;
+const SpecialCharRegExp = /^(?:(\s+)|([\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]+)|([\u00AD\u0600-\u0605\u061C\u06DD\u070F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]+))$/;
 const CategoryCache = new Map();
 function getCharUnicodeCategory(char) {
   const cachedCategory = CategoryCache.get(char);

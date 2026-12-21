@@ -1,9 +1,17 @@
 // MediaForge Text Continuity Repair · Phase 3 sequence-aware matching
 // Analysis only: never edits EPUB entries or source files.
+let wordPattern, nonWordPattern;
+try {
+  wordPattern = new RegExp("[\\\\p{L}\\\\p{N}]+", "gu");
+  nonWordPattern = new RegExp("[^\\\\p{L}\\\\p{N}]+", "gu");
+} catch {
+  wordPattern = /[A-Za-z0-9À-ÖØ-öø-ÿ]+/g;
+  nonWordPattern = /[^A-Za-z0-9À-ÖØ-öø-ÿ]+/g;
+}
 const compact = value => String(value || "")
   .normalize("NFKC").toLocaleLowerCase("id")
-  .replace(/[\u00ad\u2010-\u2015‐‑‒–—-]/g, "")
-  .replace(/[^\p{L}\p{N}]+/gu, "");
+  .replace(/[\\u00ad\\u2010-\\u2015‐‑‒–—-]/g, "")
+  .replace(nonWordPattern, "");
 
 const displayNorm = value => String(value || "")
   .normalize("NFKC").toLocaleLowerCase("id")
@@ -18,8 +26,8 @@ const STOP = new Set([
 ]);
 
 function tokenize(value) {
-  return (displayNorm(value).match(/[\p{L}\p{N}]+/gu) || [])
-    .filter(t => t.length > 1);
+  wordPattern.lastIndex = 0;
+  return (displayNorm(value).match(wordPattern) || []).filter(t => t.length > 1);
 }
 function bigrams(value) {
   const s = compact(value), set = new Set();

@@ -5551,7 +5551,7 @@ for (const op in OPS) {
 }
 
 ;// ./src/shared/css_utils.js
-const CONTROL_CHAR_REGEXP = /\p{Cc}/u;
+const CONTROL_CHAR_REGEXP = /[\x00-\x1F\x7F-\x9F]/g;
 function isCSSString(str) {
   const quote = str[0];
   if (str.length < 2 || quote !== `"` && quote !== `'` || str.at(-1) !== quote) {
@@ -5575,7 +5575,7 @@ function serializeFontFamily(fontFamily) {
   if (isCSSString(fontFamily)) {
     return fontFamily;
   }
-  const escaped = fontFamily.replaceAll(/["\\\p{Cc}]/gu, char => char === `"` || char === "\\" ? `\\${char}` : `\\${char.codePointAt(0).toString(16)} `);
+  const escaped = fontFamily.replaceAll(/["\\\x00-\x1F\x7F-\x9F]/g, char => char === `"` || char === "\\" ? `\\${char}` : `\\${char.codePointAt(0).toString(16)} `);
   return `"${escaped}"`;
 }
 
