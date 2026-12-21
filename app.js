@@ -1172,6 +1172,7 @@ const updateRepairControls=()=>{
  const summary=$("#tcrRepairSummary"),exportBtn=$("#tcrExportRepair"),allBtn=$("#tcrSelectAllEligible"),noneBtn=$("#tcrSelectNone"),autoBtn=$("#tcrExportAllSafe");
  const previous=fileSelect?.value||"",files=[...new Set(eligible.map(r=>r.block.file))].sort();
  if(fileSelect){
+  fileSelect.disabled=!files.length;
   fileSelect.innerHTML='<option value="">Pilih file XHTML…</option>'+files.map(file=>'<option value="'+escHtml(file)+'">'+escHtml(file)+'</option>').join('');
   if(files.includes(previous))fileSelect.value=previous;
  }
