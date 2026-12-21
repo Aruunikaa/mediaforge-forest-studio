@@ -1188,7 +1188,7 @@ matchBtn.onclick=async()=>{
  matchBtn.disabled=true;status.textContent='Mencocokkan blok EPUB dengan kandidat teks PDF…';
  try{
   const api=await matcher();
-  matchResult=api.matchPdfToEpub(pdfResult,epubResult,p=>{status.textContent=`Matching teks · ${p.current}/${p.total} blok EPUB…`;});
+  matchResult=await api.matchPdfToEpub(pdfResult,epubResult,p=>{status.textContent=`Matching teks · ${p.current}/${p.total} blok EPUB…`;});
   const c=matchResult.counts;
   matchStats.innerHTML=[['Kandidat kuat',c.matched],['Perlu review',c.review],['Belum cocok',c.unmatched],['Usulan perbaikan',c.proposals]].map(x=>`<div class="metric"><b>${x[1]}</b><small>${x[0]}</small></div>`).join('');
   resultsPanel.style.display='block';renderMatches();status.textContent=`Matching selesai. ${c.proposals} usulan tersedia untuk diperiksa; belum ada perubahan pada EPUB.`;

@@ -116,11 +116,12 @@ function classify(epubText, pdfText, score, contextScore = 0) {
   return { type: "Belum cocok", detail: "Tidak ditemukan pasangan PDF dengan kemiripan dan urutan yang cukup meyakinkan." };
 }
 
-export function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
+export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
   const candidates = makePdfCandidates(pdf);
   if (!candidates.length) throw new Error("Tidak ada kandidat teks PDF yang cukup panjang untuk dicocokkan.");
   const results = [];
   const blocks = epub.paragraphs || [];
+  const pageLineMap = new Map((pdf.pages || []).map(page => [page.page, page.lines || []]));
   // Inverted index avoids comparing every EPUB block with every PDF window.
   const tokenIndex = new Map();
   for (const candidate of candidates) {
@@ -131,6 +132,8 @@ export function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
   }
   let cursor = -1;
   for (let index = 0; index < blocks.length; index++) {
+    // Yield to the browser regularly so the UI remains responsive during long books.
+    if (index % 2 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     const block = blocks[index], key = compact(block.text);
     if (key.length < 12) {
       results.push({ block, score: 0, candidate: null, status: "unmatched",
@@ -144,13 +147,22 @@ export function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
         hitCounts.set(candidate, (hitCounts.get(candidate) || 0) + 1);
       }
     }
+    // Keep the shortlist deliberately small. A huge candidate pool locks the UI
+    // and adds little accuracy after the strongest lexical anchors are selected.
     let pool = [...hitCounts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 12000)
+      .slice(0, 420)
       .map(entry => entry[0]);
     if (!pool.length) {
       const center = Math.max(0, cursor);
-      pool = candidates.slice(Math.max(0, center - 40), Math.min(candidates.length, center + 160));
+      pool = candidates.slice(Math.max(0, center - 24), Math.min(candidates.length, center + 96));
+    } else if (cursor >= 0) {
+      const nearby = candidates.slice(Math.max(0, cursor - 16), Math.min(candidates.length, cursor + 64));
+      const seen = new Set(pool);
+      for (const candidate of nearby) {
+        if (!seen.has(candidate)) { pool.push(candidate); seen.add(candidate); }
+      }
+      if (pool.length > 520) pool.length = 520;
     }
     let best = null, bestRaw = 0, bestAdjusted = 0;
     for (const candidate of pool) {
@@ -169,7 +181,7 @@ export function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     if (best) {
       const prev = blocks[index - 1]?.text || "";
       const next = blocks[index + 1]?.text || "";
-      const pageLines = (pdf.pages || []).find(p => p.page === best.page)?.lines || [];
+      const pageLines = pageLineMap.get(best.page) || [];
       const before = pageLines.slice(Math.max(0, best.startLine - 3), best.startLine - 1).join(" ");
       const after = pageLines.slice(best.endLine, best.endLine + 2).join(" ");
       const ctx = [];
@@ -200,5 +212,5 @@ export function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     unmatched: results.filter(x => x.status === "unmatched").length,
     proposals: results.filter(x => x.proposal).length
   };
-  return { results, counts, candidateCount: candidates.length, method: "sequence-aware-hybrid-v3" };
+  return { results, counts, candidateCount: candidates.length, method: "sequence-aware-hybrid-v3-responsive" };
 }
