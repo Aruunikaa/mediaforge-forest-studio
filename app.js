@@ -1188,7 +1188,7 @@ const renderMatches=()=>{
 run.onclick=async()=>{
  const pf=pdfInput.files?.[0],ef=epubInput.files?.[0];
  if(!pf||!ef){toast('Pilih PDF dan EPUB terlebih dahulu.');return;}
- run.disabled=true;matchBtn.disabled=true;pdfResult=epubResult=matchResult=null;resultsPanel.style.display='none';stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
+ run.disabled=true;matchBtn.disabled=true;pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;resultsPanel.style.display='none';stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
  try{
   const api=await readers();
   status.textContent='Membaca PDF…';
