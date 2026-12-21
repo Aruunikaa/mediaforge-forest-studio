@@ -66,44 +66,56 @@ function similarity(a, b, candidate) {
 }
 function makePdfCandidates(pdf) {
   const candidates = [];
-  const addCandidate = (page, start, count, text, position) => {
+  // Flatten lines in reading order while retaining page identity. Windows may
+  // cross one page boundary for matching, but the boundary remains explicit metadata.
+  const flat = [];
+  for (const page of pdf.pages || []) {
+    const lines = (page.lines || []).filter(Boolean);
+    lines.forEach((text, index) => flat.push({ page: page.page, line: index + 1, text }));
+  }
+  const addCandidate = (records, text, position) => {
     const key = compact(text);
     if (key.length < 18 || key.length > 2400) return;
+    const first = records[0], last = records[records.length - 1];
     candidates.push({
-      page: page.page, startLine: start + 1, endLine: start + count,
+      page: first.page,
+      pageStart: first.page,
+      pageEnd: last.page,
+      startLine: first.line,
+      endLine: last.line,
+      spansPages: first.page !== last.page,
       text, key, grams: bigrams(text), length: key.length,
       tokens: [...new Set(tokenize(text).filter(t => !STOP.has(t)))],
       position
     });
   };
-  for (const page of pdf.pages || []) {
-    const lines = (page.lines || []).filter(Boolean);
-    for (let start = 0; start < lines.length; start++) {
-      let rawText = "";
-      for (let count = 1; count <= 12 && start + count <= lines.length; count++) {
-        const line = lines[start + count - 1];
-        rawText = rawText ? `${rawText} ${line}` : line;
-        if (compact(rawText).length > 2400) break;
-        const position = candidates.length;
-        addCandidate(page, start, count, rawText, position);
+  for (let start = 0; start < flat.length; start++) {
+    let rawText = "";
+    const records = [];
+    for (let count = 1; count <= 16 && start + count <= flat.length; count++) {
+      const record = flat[start + count - 1];
+      // Do not create giant candidates across multiple page breaks. One adjacent
+      // page transition is enough to match a paragraph continuing on the next page.
+      if (records.length && record.page !== records[records.length - 1].page &&
+          (record.page !== records[0].page + 1 || records.some(r => r.page !== records[0].page))) break;
+      records.push(record);
+      rawText = rawText ? `${rawText} ${record.text}` : record.text;
+      if (compact(rawText).length > 2400) break;
+      const position = candidates.length;
+      addCandidate(records, rawText, position);
 
-        // PDF line-wrap hyphenation: keep the literal candidate, but also create
-        // a dehyphenated alternative when a line ends in a hyphen and the next
-        // line begins with a lowercase continuation. Ranking against the EPUB
-        // text decides which representation is actually supported.
-        if (count > 1) {
-          const previousLine = lines[start + count - 2].trimEnd();
-          const currentLine = line.trimStart();
-          if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
-              /^[a-zà-öø-ÿ]/u.test(currentLine)) {
-            const dehyphenated = rawText.replace(
-              /[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s+([a-zà-öø-ÿ])/u,
-              "$1"
-            );
-            if (dehyphenated !== rawText) {
-              addCandidate(page, start, count, dehyphenated, position);
-            }
-          }
+      // Dehyphenation is permitted only between consecutive lines on the SAME
+      // PDF page. A page break is a structural boundary, never a word-wrap hint.
+      if (count > 1 && record.page === records[records.length - 2].page) {
+        const previousLine = records[records.length - 2].text.trimEnd();
+        const currentLine = record.text.trimStart();
+        if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
+            /^[a-zà-öø-ÿ]/u.test(currentLine)) {
+          const dehyphenated = rawText.replace(
+            /[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s+([a-zà-öø-ÿ])/u,
+            "$1"
+          );
+          if (dehyphenated !== rawText) addCandidate(records, dehyphenated, position);
         }
       }
     }
@@ -207,9 +219,12 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     if (best) {
       const prev = blocks[index - 1]?.text || "";
       const next = blocks[index + 1]?.text || "";
-      const pageLines = pageLineMap.get(best.page) || [];
-      const before = pageLines.slice(Math.max(0, best.startLine - 3), best.startLine - 1).join(" ");
-      const after = pageLines.slice(best.endLine, best.endLine + 2).join(" ");
+      const before = candidates
+        .filter(c => c.position < best.position && best.position - c.position <= 2)
+        .sort((a, b) => a.position - b.position).map(c => c.text).join(" ").slice(-520);
+      const after = candidates
+        .filter(c => c.position > best.position && c.position - best.position <= 2)
+        .sort((a, b) => a.position - b.position).map(c => c.text).join(" ").slice(0, 520);
       const ctx = [];
       if (prev && before) ctx.push(tokenSimilarity(prev.slice(-260), before.slice(-260)));
       if (next && after) ctx.push(tokenSimilarity(next.slice(0, 260), after.slice(0, 260)));
@@ -238,5 +253,5 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     unmatched: results.filter(x => x.status === "unmatched").length,
     proposals: results.filter(x => x.proposal).length
   };
-  return { results, counts, candidateCount: candidates.length, method: "sequence-aware-hybrid-v3-responsive" };
+  return { results, counts, candidateCount: candidates.length, method: "sequence-aware-hybrid-v4-cross-page-boundary-aware" };
 }

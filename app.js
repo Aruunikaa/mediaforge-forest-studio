@@ -1158,7 +1158,7 @@ const renderMatches=()=>{
    <div class="row tcr-match-head"><b>${escHtml(r.block.file)} · ${escHtml(r.block.tag.toUpperCase())} · blok ${r.block.blockIndex+1}</b><span class="${badge}">${score}% · ${r.status==='matched'?'Kandidat kuat':r.status==='review'?'Perlu review':'Belum cocok'}</span></div>
    <div class="tcr-diff-grid">
     <div><small class="hint">EPUB TARGET</small><p>${escHtml(r.block.text)}</p></div>
-    <div><small class="hint">PDF REFERENCE ${r.candidate?`· halaman ${r.candidate.page}, baris ${r.candidate.startLine}–${r.candidate.endLine}`:''}</small><p>${r.candidate?escHtml(r.candidate.text):'<em>Tidak ditemukan pasangan yang meyakinkan.</em>'}</p></div>
+    <div><small class="hint">PDF REFERENCE ${r.candidate?`· halaman ${r.candidate.pageStart && r.candidate.pageEnd && r.candidate.pageStart!==r.candidate.pageEnd ? `${r.candidate.pageStart}–${r.candidate.pageEnd}` : r.candidate.page}, baris ${r.candidate.startLine}–${r.candidate.endLine}${r.candidate.spansPages?' · lintas halaman':''}`:''}</small><p>${r.candidate?escHtml(r.candidate.text):'<em>Tidak ditemukan pasangan yang meyakinkan.</em>'}</p></div>
    </div>
    <div class="tcr-diagnosis"><b>${escHtml(r.type)}</b><span>${escHtml(r.detail)}</span></div>
    ${r.proposal?`<div class="tcr-proposal"><small>USULAN BERDASARKAN PDF · BELUM DITERAPKAN</small><p>${escHtml(r.proposal)}</p></div>`:''}

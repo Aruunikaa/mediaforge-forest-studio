@@ -36,7 +36,7 @@ export async function readPdfReference(file, onProgress = () => {}) {
         line.items.sort((a, b) => a.x - b.x);
         let text = "", previous = null;
         for (const item of line.items) {
-          const value = item.text.replace(/\s+/g, " ").trim();
+          const value = item.text.replace(/\\s+/g, " ").trim();
           if (!value) continue;
           if (previous) {
             const gap = item.x - (previous.x + previous.width);
@@ -46,32 +46,36 @@ export async function readPdfReference(file, onProgress = () => {}) {
             const leftChar = text.slice(-1);
             const rightChar = value.charAt(0);
             const lexicalBoundary = /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(leftChar) && /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(rightChar);
-            const alreadySpaced = /\s$/.test(text) || /^\s/.test(item.text);
-            // A PDF line-end hyphen is a typesetting wrap, not part of the word.
-            // PDF.js marks the final text item of a visual line with hasEOL.
-            if (previous.hasEOL && /[A-Za-zÀ-ÿ]{2,}-$/.test(text) && /^[A-Za-zÀ-ÿ]/.test(value)) {
-              text = text.slice(0, -1);
-            } else if (!alreadySpaced && (gap > threshold || (lexicalBoundary && nearBoundary))) {
-              // Keep a real hyphenated compound tight: "anak-anak", never "anak- anak".
-              if (!/-$/.test(text)) text += " ";
-            }
+            const alreadySpaced = /\\s$/.test(text) || /^\\s/.test(item.text);
+            if (!alreadySpaced && !/-$/.test(text) && (gap > threshold || (lexicalBoundary && nearBoundary))) text += " ";
           }
           text += value;
           previous = item;
         }
-        return text.trim();
-      }).filter(Boolean);
-      // Join only explicit PDF.js line-wrap hyphenations. A normal hyphenated
-      // compound remains untouched because its preceding item has no hasEOL flag.
+        return {
+          text: text.trim(),
+          hasEOL: !!line.items[line.items.length - 1]?.hasEOL
+        };
+      }).filter(line => line.text);
+
+      // Rejoin PDF line-wrap hyphenation only when PDF.js explicitly marks
+      // the previous visual line as ended. Preserve Indonesian clitics such
+      // as "firman-" + "Nya" => "firman-Nya".
+      const preservedHyphenSuffix = /^(?:Nya|Mu|Ku|nya|mu|ku)(?:[.,;:!?)]*)$/;
       for (let i = 0; i < normalizedLines.length - 1; i++) {
-        if (/[A-Za-zÀ-ÿ]{2,}-$/.test(normalizedLines[i]) && /^[A-Za-zÀ-ÿ]/.test(normalizedLines[i + 1])) {
-          normalizedLines[i] = normalizedLines[i].slice(0, -1) + normalizedLines[i + 1];
-          normalizedLines.splice(i + 1, 1);
-          i--;
-        }
+        const current = normalizedLines[i];
+        const next = normalizedLines[i + 1];
+        const left = current.text.match(/([A-Za-zÀ-ÿ]{2,})-$/);
+        const right = next.text.match(/^([A-Za-zÀ-ÿ]+)(.*)$/);
+        if (!current.hasEOL || !left || !right) continue;
+        if (preservedHyphenSuffix.test(right[1] + right[2])) continue;
+        current.text = current.text.slice(0, -1) + next.text;
+        normalizedLines.splice(i + 1, 1);
+        i--;
       }
-      totalLines += normalizedLines.length;
-      pages.push({ page: pageNo, lines: normalizedLines, text: normalizedLines.join("\n") });
+      const lineTexts = normalizedLines.map(line => line.text);
+      totalLines += lineTexts.length;
+      pages.push({ page: pageNo, lines: lineTexts, text: lineTexts.join("\n") });
       page.cleanup();
     }
     if (!totalItems) throw new Error("PDF tidak memiliki text layer yang bisa dibaca. PDF hasil scan membutuhkan OCR, yang belum termasuk tahap ini.");
