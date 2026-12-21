@@ -46,8 +46,16 @@ export async function readPdfReference(file, onProgress = () => {}) {
             const leftChar = text.slice(-1);
             const rightChar = value.charAt(0);
             const lexicalBoundary = /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(leftChar) && /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(rightChar);
+            // PDF.js can split a sentence-ending punctuation mark and the next
+            // capitalized word into separate text items. Their glyph boxes may
+            // nearly touch even though the source visibly contains a word space.
+            // Infer that space only across a real item boundary and only when
+            // punctuation is followed by a capitalized word (not arbitrary dots).
+            const sentenceBoundary = /[.!?…]["'”’)]?$/.test(previous.text.trimEnd()) &&
+              /^[“"'(\\[]*[A-ZÀ-ÖØ-Þ]/.test(value) && gap >= -(font * 0.08);
             const alreadySpaced = /\\s$/.test(text) || /^\\s/.test(item.text);
-            if (!alreadySpaced && !/-$/.test(text) && (gap > threshold || (lexicalBoundary && nearBoundary))) text += " ";
+            if (!alreadySpaced && !/-$/.test(text) &&
+                (gap > threshold || (lexicalBoundary && nearBoundary) || sentenceBoundary)) text += " ";
           }
           text += value;
           previous = item;
