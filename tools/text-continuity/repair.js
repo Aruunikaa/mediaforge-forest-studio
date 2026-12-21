@@ -49,6 +49,11 @@ function reasonFor(result, documentInfo, block) {
     return "Teks target berubah sejak analisis; jalankan analisis ulang.";
   }
   if (!String(result.proposal).trim()) return "Proposal PDF kosong.";
+  const targetWords = normalizeText(result.block.text).split(/\\s+/).filter(Boolean).length;
+  const proposalWords = normalizeText(result.proposal).split(/\\s+/).filter(Boolean).length;
+  if (!targetWords || proposalWords < targetWords * 0.72 || proposalWords > targetWords * 1.28) {
+    return "Panjang proposal terlalu berbeda dari blok target; kemungkinan kandidat mencakup teks di luar paragraf.";
+  }
   return "";
 }
 
@@ -78,10 +83,12 @@ export async function inspectRepairCandidates(epubResult, results) {
     const block = blocks?.[result.block.blockIndex];
     const reason = reasonFor(result, documentMap.get(path), block);
     eligible[result.block.id] = reason ? { ok: false, reason } : { ok: true, reason: "" };
-    if (reason) {
-      summary.skipped++;
-      summary.reasons[reason] = (summary.reasons[reason] || 0) + 1;
-    } else summary.eligible++;
+    if (result.proposal) {
+      if (reason) {
+        summary.skipped++;
+        summary.reasons[reason] = (summary.reasons[reason] || 0) + 1;
+      } else summary.eligible++;
+    }
   }
   return { eligible, summary };
 }
