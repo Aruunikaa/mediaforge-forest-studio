@@ -1200,7 +1200,7 @@ const renderMatches=()=>{
 run.onclick=async()=>{
  const pf=pdfInput.files?.[0],ef=epubInput.files?.[0];
  if(!pf||!ef){toast('Pilih PDF dan EPUB terlebih dahulu.');return;}
- run.disabled=true;matchBtn.disabled=true;pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;resultsPanel.style.display='none';stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
+ run.disabled=true;matchBtn.disabled=true;pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;$('#tcrSelectAllEligible').disabled=true;$('#tcrSelectNone').disabled=true;$('#tcrExportAllSafe').disabled=true;resultsPanel.style.display='none';stats.innerHTML='';pdfPreview.innerHTML='';epubPreview.innerHTML='';
  try{
   const api=await readers();
   status.textContent='Membaca PDF…';
@@ -1249,7 +1249,7 @@ const exportRepair=async(ids,button,message)=>{
   const api=await repairApi();
   const output=await api.buildRepairedEpub(epubResult,matchResult.results,ids,repairResult);
   const originalName=epubInput.files?.[0]?.name||'book.epub';
-  download(output.blob,originalName.replace(/\\.epub$/i,'')+'_repaired.epub');
+  download(output.blob,originalName.replace(/\.epub$/i,'')+'_repaired.epub');
   status.textContent='EPUB baru berhasil dibuat: '+output.repairedCount+' blok diperbaiki pada '+output.changedFiles+' file XHTML. File asli tidak diubah. Jalankan EPUBCheck pada hasilnya.';
   toast('EPUB hasil perbaikan diunduh.');
  }catch(e){console.error(e);status.textContent='Ekspor gagal: '+e.message;toast('Export failed: '+e.message);}
@@ -1257,7 +1257,7 @@ const exportRepair=async(ids,button,message)=>{
 };
 $('#tcrExportRepair').onclick=()=>exportRepair([...repairSelection],$('#tcrExportRepair'),'Menerapkan pilihan dan membangun EPUB baru…');
 $('#tcrExportAllSafe').onclick=()=>exportRepair(eligibleResults().map(r=>r.block.id),$('#tcrExportAllSafe'),'Memperbaiki semua kandidat yang lolos pemeriksaan struktur…');
-reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;stats.innerHTML='';matchStats.innerHTML='';matchesEl.innerHTML='';resultsPanel.style.display='none';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih PDF dan EPUB untuk memulai.';matchBtn.disabled=true;};
+reset.onclick=()=>{pdfInput.value='';epubInput.value='';pdfResult=epubResult=matchResult=repairResult=null;repairSelection.clear();$('#tcrRepairSummary').textContent='Belum ada kandidat yang diperiksa untuk ekspor.';$('#tcrExportRepair').disabled=true;$('#tcrSelectAllEligible').disabled=true;$('#tcrSelectNone').disabled=true;$('#tcrExportAllSafe').disabled=true;stats.innerHTML='';matchStats.innerHTML='';matchesEl.innerHTML='';resultsPanel.style.display='none';pdfMeta.textContent='Belum ada PDF yang dibaca.';epubMeta.textContent='Belum ada EPUB yang dibaca.';pdfPreview.innerHTML='<p class="hint">Preview baris teks PDF akan muncul di sini.</p>';epubPreview.innerHTML='<p class="hint">Daftar dokumen dan paragraf XHTML akan muncul di sini.</p>';status.textContent='Pilih PDF dan EPUB untuk memulai.';matchBtn.disabled=true;};
 };
 
 go('home');
