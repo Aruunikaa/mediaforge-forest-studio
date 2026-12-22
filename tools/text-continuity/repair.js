@@ -1,5 +1,5 @@
 // MediaForge Text Continuity Repair · Repair Engine V1
-// Conservative XHTML edits: only a single plain text node inside a valid XML block.
+// Conservative XHTML edits: preserve supported inline markup and only redistribute whitespace.
 const BLOCK_TAGS = new Set(["p","h1","h2","h3","h4","h5","h6","blockquote","figcaption","dt","dd"]);
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const INLINE_TAGS = new Set(["span","b","strong","i","em","u","s","sup","sub","a","small","mark","code","abbr","cite","q","label"]);
@@ -55,9 +55,9 @@ function inlineSpacingPlan(element, proposal) {
   let nodes;
   try { nodes = collectInlineTextNodes(element); } catch (_) { return null; }
   const source = nodes.map(node => node.nodeValue || "").join("");
-  const compactSource = source.replace(/\\s+/g, "");
-  const normalizedProposal = String(proposal || "").replace(/\\u00a0/g, " ").replace(/\\s+/g, " ").trim();
-  if (!compactSource || compactSource !== normalizedProposal.replace(/\\s+/g, "")) return null;
+  const compactSource = source.replace(/\s+/g, "");
+  const normalizedProposal = String(proposal || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  if (!compactSource || compactSource !== normalizedProposal.replace(/\s+/g, "")) return null;
 
   // Only whitespace may change. Each original non-whitespace character stays
   // in its original text node, so span/bold/italic/link elements remain intact.
@@ -65,9 +65,9 @@ function inlineSpacingPlan(element, proposal) {
   const proposalWhitespaceAfter = new Map();
   let nonSpaceIndex = 0;
   for (let i = 0; i < proposalChars.length; i++) {
-    if (/\\s/.test(proposalChars[i])) continue;
+    if (/\s/.test(proposalChars[i])) continue;
     let j = i + 1, spaces = "";
-    while (j < proposalChars.length && /\\s/.test(proposalChars[j])) spaces += proposalChars[j++];
+    while (j < proposalChars.length && /\s/.test(proposalChars[j])) spaces += proposalChars[j++];
     proposalWhitespaceAfter.set(nonSpaceIndex++, spaces);
   }
   const replacements = [];
@@ -75,7 +75,7 @@ function inlineSpacingPlan(element, proposal) {
   for (const node of nodes) {
     let value = "";
     for (const char of [...(node.nodeValue || "")]) {
-      if (/\\s/.test(char)) continue;
+      if (/\s/.test(char)) continue;
       value += char + (proposalWhitespaceAfter.get(index++) || "");
     }
     replacements.push({ node, value });
