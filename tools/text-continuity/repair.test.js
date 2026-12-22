@@ -64,3 +64,18 @@ test("rejects entity-containing text instead of changing encoded source offsets"
   const plan = sourceWordPatch(raw, result("Satu & dua.", "Satu dan dua."));
   assert.equal(plan.ok, false);
 });
+
+test("inserts a word space without changing the character sequence", () => {
+  const raw = '<p class="calibre1">KEARAH SALSA.</p>';
+  const plan = sourceWordPatch(raw, result("KEARAH SALSA.", "KE ARAH SALSA."));
+  assert.equal(plan.ok, true);
+  assert.equal(plan.mode, "source-whitespace-patch");
+  assert.equal(apply(raw, plan.edits), '<p class="calibre1">KE ARAH SALSA.</p>');
+});
+
+test("changes only source text spacing while preserving inline tags", () => {
+  const raw = '<p class="calibre1"><b class="calibre10">Judul</b> KEARAH SALSA.</p>';
+  const plan = sourceWordPatch(raw, result("Judul KEARAH SALSA.", "Judul KE ARAH SALSA."));
+  assert.equal(plan.ok, true);
+  assert.equal(apply(raw, plan.edits), '<p class="calibre1"><b class="calibre10">Judul</b> KE ARAH SALSA.</p>');
+});
