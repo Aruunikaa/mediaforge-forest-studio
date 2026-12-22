@@ -1113,6 +1113,8 @@ content.innerHTML=\`<section class="panel">
  <div class="row" style="margin-top:14px"><button class="btn primary" id="tcrAnalyze">Bandingkan PDF & EPUB</button><button class="btn" id="tcrReset">Reset</button><span class="hint" id="tcrStatus">Pilih PDF dan EPUB.</span></div>
  <button class="btn" id="tcrMatch" disabled style="display:none">Match</button>
  <div id="tcrStats" style="display:none"></div>
+ <div id="tcrPdfMeta" style="display:none"></div><div id="tcrEpubMeta" style="display:none"></div>
+ <div id="tcrPdfPreview" style="display:none"></div><div id="tcrEpubPreview" style="display:none"></div>
 </section>
 <section class="panel" id="tcrResultsPanel" style="margin-top:16px;display:none">
  <div class="panel-head"><div><h3>Hasil perbandingan</h3><p class="hint">Periksa teks yang berbeda, lalu pilih koreksi yang ingin diterapkan.</p></div></div>
