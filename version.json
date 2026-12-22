@@ -1,8 +1,9 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-21-text-continuity-select-by-file-v1",
+  "build": "2026-12-22-text-continuity-select-by-file-v1",
   "notes": [
     "Text Continuity Repair: added per-XHTML-file selection, deselection, and direct repair export for structurally eligible blocks.",
+    "Text Continuity Smart Spacing V1: infer a missing sentence space only between separate PDF.js text items when sentence punctuation is followed by a capitalized word; does not alter same-item text or cross-page boundaries.",
     "Text Continuity Repair Engine V1: manually selected high-confidence repairs for valid XHTML plain-text blocks; skips inline markup, recovered HTML, and PDF candidates spanning pages; exports a new EPUB.",
     "Text Continuity Repair Preview V1: word-level side-by-side diff highlights EPUB-only text in red and PDF-only text in green; preview is read-only.",
     "Fix older WebView compatibility: PDF.js and matcher no longer require Unicode property-escape regex literals.",
@@ -39,6 +40,7 @@
   },
   "release_notes": [
     "Added per-XHTML-file selection and direct repair export for eligible Text Continuity Repair candidates.",
+    "Improved PDF reference extraction for missing spaces after sentence punctuation across separate PDF text items.",
     "Added conservative Text Continuity Repair Engine V1 with eligibility checks, manual block selection, and new EPUB export. Inline-markup blocks, recovered HTML, and page-spanning candidates are skipped.",
     "Added read-only word-level Repair Preview for matched PDF/EPUB blocks. No EPUB content is modified.",
     "Fix older WebView compatibility: PDF.js and matcher no longer require Unicode property-escape regex literals.",
@@ -66,6 +68,7 @@
   ],
   "releaseNotes": [
     "Text Continuity Repair: select, deselect, and repair all eligible candidates in one XHTML file.",
+    "PDF sentence spacing: preserve a likely word space between separate PDF.js items at sentence boundaries.",
     "Text Continuity Repair Engine V1: manually select safe plain-text XHTML blocks, preserve markup by refusing complex blocks, and export a separate repaired EPUB.",
     "Added read-only word-level Repair Preview with color-coded additions and removals.",
     "Fix older WebView compatibility: PDF.js and matcher no longer require Unicode property-escape regex literals.",
