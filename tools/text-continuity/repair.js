@@ -430,7 +430,7 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
     if (!entry) throw new Error("File XHTML hilang: " + path);
     const raw = await entry.async("string");
     const sourceResults = fileResults.filter(result =>
-      inspection?.eligible?.[result.block.id]?.mode === "source-word-patch");
+      String(inspection?.eligible?.[result.block.id]?.mode || "").startsWith("source-"));
     let workingRaw = raw;
     if (sourceResults.length) {
       const edits = [];
@@ -452,7 +452,7 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
       }
     }
     const xmlResults = fileResults.filter(result =>
-      inspection?.eligible?.[result.block.id]?.mode !== "source-word-patch");
+      !String(inspection?.eligible?.[result.block.id]?.mode || "").startsWith("source-"));
     if (xmlResults.length && (!info?.validXml || info.recoveredHtml)) {
       throw new Error("Dokumen HTML rusak hanya mendukung koreksi kata dengan pemetaan sumber yang aman.");
     }
