@@ -1124,14 +1124,14 @@ content.innerHTML=`<section class="panel">
 <section class="panel" id="tcrResultsPanel" style="margin-top:16px;display:none">
  <div class="panel-head"><div><h3>Matching & Repair Proposals</h3><p class="hint">Pasangan dengan keyakinan tinggi ditampilkan sebagai kandidat. Tidak ada perubahan yang diterapkan.</p></div></div>
  <div id="tcrMatchStats" class="grid" style="margin-bottom:14px"></div>
- <div class="warning" style="margin:10px 0">Inline Markup Repair V1 mendukung perbaikan spasi pada blok XHTML valid dengan tag inline yang dikenali (span, bold, italic, link, dan sejenisnya) tanpa menghapus format. Perubahan kata/tanda baca, tag tidak dikenal, dokumen hasil recovery, dan kandidat PDF lintas halaman tetap dilewati. Bisa pilih manual, pilih semua yang aman, atau langsung perbaiki semua kandidat yang lolos pemeriksaan struktur.</div>
+ <div class="warning" style="margin:10px 0">Repair menerapkan koreksi kata satu-per-satu langsung pada sumber HTML/XHTML tanpa menulis ulang tag atau atribut. Untuk keamanan, jumlah kata harus sama, teks target harus unik, dan kata tidak boleh terbelah di antara tag. Perbaikan spasi-only pada XHTML valid tetap didukung. Kandidat ambigu, entity HTML, perubahan jumlah kata, dan PDF lintas halaman dilewati.</div>
  <div class="row" style="margin:10px 0;justify-content:space-between;flex-wrap:wrap"><span class="hint" id="tcrRepairSummary">Belum ada kandidat yang diperiksa untuk ekspor.</span><div class="row"><button class="btn" id="tcrSelectAllEligible" disabled>Pilih semua yang aman</button><button class="btn" id="tcrSelectNone" disabled>Batalkan pilihan</button><button class="btn primary" id="tcrExportAllSafe" disabled>Perbaiki semua yang aman</button><button class="btn primary" id="tcrExportRepair" disabled>Export pilihan</button></div></div>
  <div class="row" style="margin-bottom:12px"><label class="field" style="max-width:260px"><span>Filter hasil</span><select class="input" id="tcrFilter"><option value="all">Semua hasil</option><option value="matched">Cocok / kandidat kuat</option><option value="review">Perlu pemeriksaan</option><option value="unmatched">Belum cocok</option><option value="proposal">Ada usulan perbaikan</option></select></label><span class="hint" id="tcrResultMeta"></span></div>
  <div id="tcrMatches" class="tcr-matches"></div>
 </section>
 <section class="panel" style="margin-top:16px">
  <h3>Batas keamanan Repair Engine V1</h3>
- <p class="hint">Pilih hanya usulan yang sudah diperiksa secara visual. Mesin ini tidak mengubah blok dengan markup inline atau hasil recovery HTML, tidak menggabungkan teks melewati batas halaman PDF, dan selalu membuat file EPUB baru. Jalankan EPUBCheck pada hasil ekspor sebelum dipakai untuk produksi.</p>
+ <p class="hint">Pilih hanya usulan yang sudah diperiksa secara visual. Koreksi kata memakai edit langsung pada rentang teks sumber; tag dan atribut tidak diserialisasi ulang. Kandidat ambigu, entity, perubahan jumlah kata, atau PDF lintas halaman dilewati. Spasi-only pada XHTML valid memakai jalur XML yang aman. Selalu buat EPUB baru dan jalankan EPUBCheck sebelum produksi.</p>
 </section>`;
 const pdfInput=$('#tcrPdf'),epubInput=$('#tcrEpub'),run=$('#tcrAnalyze'),matchBtn=$('#tcrMatch'),reset=$('#tcrReset'),status=$('#tcrStatus');
 const stats=$('#tcrStats'),pdfMeta=$('#tcrPdfMeta'),epubMeta=$('#tcrEpubMeta'),pdfPreview=$('#tcrPdfPreview'),epubPreview=$('#tcrEpubPreview');
@@ -1171,7 +1171,7 @@ const selectedEligibleIds=()=>[...repairSelection].filter(id=>!!repairResult?.el
 const updateRepairControls=()=>{
  const eligible=eligibleResults(),selectable=selectableResults(),safeSelected=selectedEligibleIds();
  const summary=$("#tcrRepairSummary"),exportBtn=$("#tcrExportRepair"),allBtn=$("#tcrSelectAllEligible"),noneBtn=$("#tcrSelectNone"),autoBtn=$("#tcrExportAllSafe");
- if(summary)summary.textContent=repairSelection.size+" blok ditandai · "+safeSelected.length+" siap diekspor · "+eligible.length+" aman tersedia · "+(repairResult?.summary.skipped||0)+" dilewati. HTML rusak hanya bisa ditandai, belum diekspor.";
+ if(summary)summary.textContent=repairSelection.size+" blok ditandai · "+safeSelected.length+" siap diekspor · "+eligible.length+" aman tersedia · "+(repairResult?.summary.skipped||0)+" dilewati. HTML rusak juga bisa diekspor jika pemetaan kata sumber terbukti unik dan aman.";
  if(exportBtn)exportBtn.disabled=!safeSelected.length;
  if(allBtn)allBtn.disabled=!eligible.length||repairSelection.size===eligible.length;
  if(noneBtn)noneBtn.disabled=!repairSelection.size;
