@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-21-text-continuity-smart-spacing-v1",
+  "build": "2026-12-22-text-continuity-inline-markup-repair-v1",
   "notes": [
+    "Inline Markup Repair V1: preserves supported inline XHTML tags while applying spacing-only corrections across text nodes; rejects lexical/punctuation changes and unsupported markup.",
     "Text Continuity Smart Spacing V1: infer a missing sentence space only between separate PDF.js text items when sentence punctuation is followed by a capitalized word; does not alter same-item text or cross-page boundaries.",
     "Text Continuity Repair Engine V1: manually selected high-confidence repairs for valid XHTML plain-text blocks; skips inline markup, recovered HTML, and PDF candidates spanning pages; exports a new EPUB.",
     "Text Continuity Repair Preview V1: word-level side-by-side diff highlights EPUB-only text in red and PDF-only text in green; preview is read-only.",
@@ -38,6 +39,7 @@
     "text_continuity_repair": "repair-engine-v1-manual-selection-plain-text-only-cross-page-safe"
   },
   "release_notes": [
+    "Text Continuity Inline Markup Repair V1: safely correct spacing in supported inline-formatted XHTML blocks without flattening markup.",
     "Improved PDF reference extraction for missing spaces after sentence punctuation across separate PDF text items.",
     "Added conservative Text Continuity Repair Engine V1 with eligibility checks, manual block selection, and new EPUB export. Inline-markup blocks, recovered HTML, and page-spanning candidates are skipped.",
     "Added read-only word-level Repair Preview for matched PDF/EPUB blocks. No EPUB content is modified.",
@@ -65,6 +67,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Text Continuity Inline Markup Repair V1: spacing-only changes across supported inline text nodes; formatting elements and attributes remain intact.",
     "PDF sentence spacing: preserve a likely word space between separate PDF.js items at sentence boundaries.",
     "Text Continuity Repair Engine V1: manually select safe plain-text XHTML blocks, preserve markup by refusing complex blocks, and export a separate repaired EPUB.",
     "Added read-only word-level Repair Preview with color-coded additions and removals.",
