@@ -1,8 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-22-text-continuity-malformed-review-selection-v1",
+  "build": "2026-12-22-text-continuity-source-word-patch-v1",
   "notes": [
-    "Malformed XHTML Review Selection V1: candidates from recovered HTML can be marked for review, while export remains blocked until byte-preserving source edits are available; original malformed markup is never reserialized.",
+    "Source Word Patch V1: applies verified word-for-word corrections directly to original HTML/XHTML source ranges, preserving all tags and attributes; malformed markup is never parsed and serialized back.",
     "Text Continuity Smart Spacing V1: infer a missing sentence space only between separate PDF.js text items when sentence punctuation is followed by a capitalized word; does not alter same-item text or cross-page boundaries.",
     "Text Continuity Repair Engine V1: manually selected high-confidence repairs for valid XHTML plain-text blocks; skips inline markup, recovered HTML, and PDF candidates spanning pages; exports a new EPUB.",
     "Text Continuity Repair Preview V1: word-level side-by-side diff highlights EPUB-only text in red and PDF-only text in green; preview is read-only.",
@@ -36,10 +36,10 @@
     "toc_manager": "local-epub-nav-editor",
     "epub_qc_checker": "official-epubcheck-5.3.0-local-bridge",
     "pdf_table_capture": "vector-grid-detection-manual-bounds-high-resolution-canvas-crop",
-    "text_continuity_repair": "repair-engine-v1-manual-selection-inline-markup-safe-malformed-review-only"
+    "text_continuity_repair": "repair-engine-v1-byte-preserving-source-word-patch-and-inline-spacing"
   },
   "release_notes": [
-    "Text Continuity Inline Markup Repair V1: safely correct spacing in supported inline-formatted XHTML blocks without flattening markup; malformed recovered HTML is selectable for review but excluded from export.",
+    "Text Continuity Source Word Patch V1: corrects mapped words in valid or malformed HTML directly in source while retaining original tags and attributes.",
     "Improved PDF reference extraction for missing spaces after sentence punctuation across separate PDF text items.",
     "Added conservative Text Continuity Repair Engine V1 with eligibility checks, manual block selection, and new EPUB export. Inline-markup blocks, recovered HTML, and page-spanning candidates are skipped.",
     "Added read-only word-level Repair Preview for matched PDF/EPUB blocks. No EPUB content is modified.",
@@ -67,7 +67,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
-    "Text Continuity Inline Markup Repair V1: spacing-only changes across supported inline text nodes; formatting elements and attributes remain intact. Malformed HTML can be selected for review but is not rewritten.",
+    "Text Continuity Source Word Patch V1: applies one-to-one word corrections directly in source HTML/XHTML, preserving original markup; ambiguous/entity-heavy cases are skipped.",
     "PDF sentence spacing: preserve a likely word space between separate PDF.js items at sentence boundaries.",
     "Text Continuity Repair Engine V1: manually select safe plain-text XHTML blocks, preserve markup by refusing complex blocks, and export a separate repaired EPUB.",
     "Added read-only word-level Repair Preview with color-coded additions and removals.",
