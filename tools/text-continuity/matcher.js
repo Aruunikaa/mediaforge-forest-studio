@@ -13,6 +13,14 @@ const displayNorm = value => String(value || "")
   .replace(/[\u00ad\u2010-\u2015‐‑‒–—]/g, "")
   .replace(/\s+/g, " ").trim();
 
+// Proposal comparison preserves lexical hyphens while ignoring visual whitespace.
+const proposalNorm = value => String(value || "")
+  .normalize("NFKC").toLocaleLowerCase("id")
+  .replace(/[“”„]/g, '"').replace(/[‘’]/g, "'")
+  .replace(/[\u00ad]/g, "")
+  .replace(/[\u2010-\u2015‐‑‒–—]/g, "-")
+  .replace(/\s+/g, " ").trim();
+
 const STOP = new Set([
   "yang","dan","di","ke","dari","pada","untuk","dengan","atau","ini","itu",
   "dalam","akan","adalah","sebagai","oleh","karena","tidak","dapat","lebih",
@@ -235,7 +243,7 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     const classification = classify(block.text, best?.text || "", score, contextScore);
     const status = score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
       ? "matched" : score >= 0.50 ? "review" : "unmatched";
-    const proposal = status === "matched" && displayNorm(block.text) !== displayNorm(best?.text || "")
+    const proposal = status === "matched" && proposalNorm(block.text) !== proposalNorm(best?.text || "")
       ? best?.text || null : null;
     results.push({
       block, score, rawScore: bestRaw, contextScore, candidate: best, status,
