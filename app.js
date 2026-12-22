@@ -577,7 +577,7 @@ try{if(localStorage.getItem('mediaforge_tutorial_seen_v1')!=='yes')setTimeout(op
 
 let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#install').hidden=false;});$('#install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#install').hidden=true;};
 
-// PWA update lifecycle: one registration owner, prompt activation, then reload reliably.
+// PWA update lifecycle: version-aware worker URL plus a visible manual check.
 let swRegistration=null;
 let waitingWorker=null;
 let reloadStarted=false;
@@ -601,90 +601,89 @@ function announceUpdate(worker){
 }
 
 async function checkForAppUpdate(){
-  if(!swRegistration || !navigator.onLine)return;
+  if(!swRegistration || !navigator.onLine)return false;
   try{ await swRegistration.update(); }catch(e){ console.warn('Update check failed',e); }
-  if(swRegistration.waiting && navigator.serviceWorker.controller){
-    announceUpdate(swRegistration.waiting);
+  const waiting=swRegistration.waiting;
+  if(waiting && navigator.serviceWorker.controller){
+    announceUpdate(waiting);
+    return true;
   }
+  return false;
+}
+
+async function registerVersionedWorker(){
+  const response=await fetch('./version.json',{cache:'no-store'});
+  if(!response.ok)throw new Error('Could not read app build metadata.');
+  const metadata=await response.json();
+  const build=String(metadata.build||metadata.version||'current').replace(/[^a-zA-Z0-9._-]/g,'');
+  const scriptUrl='./service-worker.js?build='+encodeURIComponent(build);
+  swRegistration=await navigator.serviceWorker.register(scriptUrl,{updateViaCache:'none'});
+  if(swRegistration.waiting && navigator.serviceWorker.controller)announceUpdate(swRegistration.waiting);
+
+  swRegistration.addEventListener('updatefound',()=>{
+    const installing=swRegistration.installing;
+    if(!installing)return;
+    installing.addEventListener('statechange',()=>{
+      if(installing.state==='installed' && navigator.serviceWorker.controller){
+        announceUpdate(swRegistration.waiting||installing);
+      }
+    });
+  });
+  await checkForAppUpdate();
+  return swRegistration;
 }
 
 if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('controllerchange',reloadAfterActivation);
-
   window.addEventListener('load',async()=>{
     try{
-      swRegistration=await navigator.serviceWorker.register('./service-worker.js');
-      if(swRegistration.waiting && navigator.serviceWorker.controller){
-        announceUpdate(swRegistration.waiting);
-      }
-
-      swRegistration.addEventListener('updatefound',()=>{
-        const installing=swRegistration.installing;
-        if(!installing)return;
-        installing.addEventListener('statechange',()=>{
-          if(installing.state==='installed' && navigator.serviceWorker.controller){
-            announceUpdate(swRegistration.waiting || installing);
-          }
-        });
-      });
-
-      // Check immediately, when the app becomes visible, and periodically.
-      await checkForAppUpdate();
+      await registerVersionedWorker();
       window.addEventListener('focus',checkForAppUpdate);
       document.addEventListener('visibilitychange',()=>{
         if(document.visibilityState==='visible')checkForAppUpdate();
       });
       window.addEventListener('online',checkForAppUpdate);
       setInterval(checkForAppUpdate,5*60*1000);
-    }catch(e){console.warn('PWA registration failed',e);}
+    }catch(e){console.warn('PWA registration/update check failed',e);}
   });
 }
 
-if(updateButton) updateButton.addEventListener('click',async()=>{
-  if(updateButton.disabled)return;
-  updateButton.disabled=true;
-  updateButton.textContent='Applying update…';
-
-  try{
-    if(!swRegistration){
-      swRegistration=await navigator.serviceWorker.getRegistration('./');
-    }
-    // Always use the registration's current waiting worker, not a stale reference.
-    const worker=(swRegistration && swRegistration.waiting) || waitingWorker;
-    if(!worker){
-      if(swRegistration)await checkForAppUpdate();
-      const retry=swRegistration && swRegistration.waiting;
-      if(!retry){
+if(updateButton){
+  updateButton.hidden=false;
+  updateButton.textContent='Check update';
+  updateButton.addEventListener('click',async()=>{
+    if(updateButton.disabled)return;
+    updateButton.disabled=true;
+    updateButton.textContent='Checking…';
+    try{
+      if(!swRegistration)swRegistration=await navigator.serviceWorker.getRegistration('./');
+      if(!swRegistration)await registerVersionedWorker();
+      const found=await checkForAppUpdate();
+      const target=(swRegistration&&swRegistration.waiting)||waitingWorker;
+      if(!target){
         updateButton.disabled=false;
-        updateButton.textContent='Check update again';
+        updateButton.textContent='Check update';
+        toast(found?'Update is being prepared.':'App is already up to date.');
         return;
       }
-      waitingWorker=retry;
+      updateButton.textContent='Applying update…';
+      target.addEventListener('statechange',()=>{
+        if(target.state==='activated')reloadAfterActivation();
+      });
+      target.postMessage('SKIP_WAITING');
+      const activationCheck=()=>{
+        if(target.state==='activated')reloadAfterActivation();
+        else if(!reloadStarted)setTimeout(activationCheck,250);
+      };
+      setTimeout(activationCheck,250);
+    }catch(e){
+      console.error('Could not check/apply update',e);
+      updateButton.disabled=false;
+      updateButton.textContent='Check update';
+      toast('Update check failed. Check your connection.');
     }
-
-    const target=(swRegistration && swRegistration.waiting) || waitingWorker;
-    if(!target)throw new Error('The new version is not waiting yet.');
-
-    // Reload when the worker reports activation OR when it takes control.
-    target.addEventListener('statechange',()=>{
-      if(target.state==='activated')reloadAfterActivation();
-    });
-    target.postMessage('SKIP_WAITING');
-
-    // Fallback for installed-app shells where controllerchange may be delayed.
-    const activationCheck=()=>{
-      if(target.state==='activated')reloadAfterActivation();
-      else if(!reloadStarted){
-        setTimeout(activationCheck,250);
-      }
-    };
-    setTimeout(activationCheck,250);
-  }catch(e){
-    console.error('Could not apply update',e);
-    updateButton.disabled=false;
-    updateButton.textContent='Update ready · Retry';
-  }
-});
+  });
+}
 
 // PDF Table Capture: detect repeated text-column structures, skip image-only tables,
 // render detected regions from the original PDF page, and export PNG previews.
