@@ -96,3 +96,14 @@ test("does not allow generic patch to insert or delete lexical words", () => {
   const plan = sourceWordPatch(raw, result("Satu dua tiga.", "Satu sangat dua tiga."));
   assert.equal(plan.ok, false);
 });
+
+test("repairs punctuation spacing in malformed source without changing tags", () => {
+  const raw = '<p class="calibre1">TELAH ANDA PERSEMBAHKAN PADA BUAH HATI?=SUDAHKAH ANDA</p></span>';
+  const plan = sourceWordPatch(raw, result(
+    "TELAH ANDA PERSEMBAHKAN PADA BUAH HATI?=SUDAHKAH ANDA",
+    "TELAH ANDA PERSEMBAHKAN PADA BUAH HATI? SUDAHKAH ANDA"
+  ));
+  assert.equal(plan.ok, true);
+  assert.equal(apply(raw, plan.edits),
+    '<p class="calibre1">TELAH ANDA PERSEMBAHKAN PADA BUAH HATI? SUDAHKAH ANDA</p></span>');
+});
