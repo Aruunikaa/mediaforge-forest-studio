@@ -130,10 +130,19 @@ export async function inspectRepairCandidates(epubResult, results) {
   const summary = { eligible: 0, skipped: 0, reasons: {} };
   for (const result of results || []) {
     const path = result.block?.file;
+    const info = documentMap.get(path);
     const blocks = parsed.get(path);
     const block = blocks?.[result.block.blockIndex];
-    const reason = reasonFor(result, documentMap.get(path), block);
-    eligible[result.block.id] = reason ? { ok: false, reason } : { ok: true, reason: "" };
+    const reason = reasonFor(result, info, block);
+    // Malformed XHTML can still be selected for manual review. It is NOT
+    // export-eligible: without source offsets, DOM recovery/serialization could
+    // silently rewrite malformed markup. Keep the original bytes untouched.
+    const recoverableForReview = !!result?.proposal && result.status === "matched" &&
+      result.score >= 0.78 && !result.candidate?.spansPages &&
+      !!info?.recoveredHtml && !info?.validXml;
+    eligible[result.block.id] = reason
+      ? { ok: false, selectable: recoverableForReview, reason }
+      : { ok: true, selectable: true, reason: "" };
     if (result.proposal) {
       if (reason) {
         summary.skipped++;
