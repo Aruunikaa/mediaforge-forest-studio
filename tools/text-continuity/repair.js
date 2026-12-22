@@ -126,8 +126,8 @@ function reasonFor(result, documentInfo, block) {
     return "Dokumen XHTML memakai fallback/recovery atau bukan XML valid.";
   }
   if (!block) return "Blok EPUB tidak ditemukan pada posisi aslinya.";
-  const nodes = inlineSpacingPlan(block.element, result.proposal);
-  if (!nodes) return "Perbedaan bukan sekadar spasi, atau markup di dalam blok tidak didukung. Blok ini dilewati agar format tidak rusak.";
+  const plan = wordCorrectionPlan(block.element, result.proposal);
+  if (!plan) return "Perbedaan kata tidak memiliki pasangan satu-ke-satu yang cukup aman, atau markup tidak didukung. Blok ini dilewati agar judul dan format tidak berubah.";
   if (normalizeText(block.element.textContent) !== result.block.text) {
     return "Teks target berubah sejak analisis; jalankan analisis ulang.";
   }
