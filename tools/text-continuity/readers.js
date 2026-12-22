@@ -36,7 +36,7 @@ export async function readPdfReference(file, onProgress = () => {}) {
         line.items.sort((a, b) => a.x - b.x);
         let text = "", previous = null;
         for (const item of line.items) {
-          const value = item.text.replace(/\\s+/g, " ").trim();
+          const value = item.text.replace(/\s+/g, " ").trim();
           if (!value) continue;
           if (previous) {
             const gap = item.x - (previous.x + previous.width);
@@ -52,8 +52,8 @@ export async function readPdfReference(file, onProgress = () => {}) {
             // Infer that space only across a real item boundary and only when
             // punctuation is followed by a capitalized word (not arbitrary dots).
             const sentenceBoundary = /[.!?…]["'”’)]?$/.test(previous.text.trimEnd()) &&
-              /^[“"'(\\[]*[A-ZÀ-ÖØ-Þ]/.test(value) && gap >= -(font * 0.08);
-            const alreadySpaced = /\\s$/.test(text) || /^\\s/.test(item.text);
+              /^[“"'(\[]*[A-ZÀ-ÖØ-Þ]/.test(value) && gap >= -(font * 0.08);
+            const alreadySpaced = /\s$/.test(text) || /^\s/.test(item.text);
             if (!alreadySpaced && !/-$/.test(text) &&
                 (gap > threshold || (lexicalBoundary && nearBoundary) || sentenceBoundary)) text += " ";
           }
@@ -77,6 +77,14 @@ export async function readPdfReference(file, onProgress = () => {}) {
         const right = next.text.match(/^([A-Za-zÀ-ÿ]+)(.*)$/);
         if (!current.hasEOL || !left || !right) continue;
         if (preservedHyphenSuffix.test(right[1] + right[2])) continue;
+        // Repeated words split at a visual line ending are lexical hyphenation,
+        // not ordinary end-of-line word wrapping: keep the hyphen.
+        if (left[1].toLocaleLowerCase("id") === right[1].toLocaleLowerCase("id")) {
+          current.text = current.text + next.text;
+          normalizedLines.splice(i + 1, 1);
+          i--;
+          continue;
+        }
         current.text = current.text.slice(0, -1) + next.text;
         normalizedLines.splice(i + 1, 1);
         i--;

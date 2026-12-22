@@ -13,6 +13,14 @@ const displayNorm = value => String(value || "")
   .replace(/[\u00ad\u2010-\u2015‐‑‒–—]/g, "")
   .replace(/\s+/g, " ").trim();
 
+// Proposal comparison preserves lexical hyphens while ignoring visual whitespace.
+const proposalNorm = value => String(value || "")
+  .normalize("NFKC").toLocaleLowerCase("id")
+  .replace(/[“”„]/g, '"').replace(/[‘’]/g, "'")
+  .replace(/[\u00ad]/g, "")
+  .replace(/[\u2010-\u2015‐‑‒–—]/g, "-")
+  .replace(/\s+/g, " ").trim();
+
 const STOP = new Set([
   "yang","dan","di","ke","dari","pada","untuk","dengan","atau","ini","itu",
   "dalam","akan","adalah","sebagai","oleh","karena","tidak","dapat","lebih",
@@ -64,7 +72,7 @@ function similarity(a, b, candidate) {
   const lengthFit = Math.pow(ratio, 0.45);
   return Math.min(1, (0.56 * words + 0.29 * chars + 0.15 * containment) * lengthFit);
 }
-function makePdfCandidates(pdf) {
+export function makePdfCandidates(pdf) {
   const candidates = [];
   // Flatten lines in reading order while retaining page identity. Windows may
   // cross one page boundary for matching, but the boundary remains explicit metadata.
@@ -109,12 +117,16 @@ function makePdfCandidates(pdf) {
       if (count > 1 && record.page === records[records.length - 2].page) {
         const previousLine = records[records.length - 2].text.trimEnd();
         const currentLine = record.text.trimStart();
+        const leftWord = previousLine.match(/([A-Za-zÀ-ÿ]{2,})[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/)?.[1] || "";
+        const rightWord = currentLine.match(/^([A-Za-zÀ-ÿ]+)/)?.[1] || "";
+        const preservedSuffix = /^(?:Nya|Mu|Ku|nya|mu|ku)$/i.test(rightWord);
+        const repeatedWord = leftWord && rightWord &&
+          leftWord.toLocaleLowerCase("id") === rightWord.toLocaleLowerCase("id");
         if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
-            /^[a-zà-öø-ÿ]/u.test(currentLine)) {
-          const dehyphenated = rawText.replace(
-            /[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s+([a-zà-öø-ÿ])/u,
-            "$1"
-          );
+            /^[a-zà-öø-ÿ]/u.test(currentLine) && !preservedSuffix && !repeatedWord) {
+          // Remove only the hyphen at this exact line boundary.
+          const prefix = rawText.slice(0, rawText.length - record.text.length);
+          const dehyphenated = prefix.replace(/[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s*$/, "") + currentLine;
           if (dehyphenated !== rawText) addCandidate(records, dehyphenated, position);
         }
       }
@@ -132,6 +144,29 @@ function locationPenalty(candidate, cursor, totalCandidates) {
   if (delta > totalCandidates * 0.22) return Math.min(0.12, (delta / totalCandidates) * 0.25);
   return 0;
 }
+function hasIndonesianReduplication(text) {
+  const value = displayNorm(text);
+  const parts = value.match(/[a-zà-öø-ÿ]+(?:-[a-zà-öø-ÿ]+)+/gi) || [];
+  return parts.some(part => {
+    const pieces = part.split("-");
+    if (pieces.length !== 2) return false;
+    const [first, second] = pieces;
+    if (first === second) return true;
+    // Partial reduplication with common Indonesian clitics/possessive endings:
+    // teman-temannya, rumah-rumahnya, buku-bukuku, anak-anaknya.
+    return second.startsWith(first) &&
+      /^(?:nya|mu|ku|lah|kah|pun)?$/i.test(second.slice(first.length));
+  });
+}
+
+export function shouldPreserveEpubLexicalHyphen(epubText, pdfText) {
+  if (!epubText || !pdfText || !hasIndonesianReduplication(epubText)) return false;
+  if (compact(epubText) !== compact(pdfText)) return false;
+  const epubHyphens = (String(epubText).match(/[-\u2010-\u2015]/g) || []).length;
+  const pdfHyphens = (String(pdfText).match(/[-\u2010-\u2015]/g) || []).length;
+  return epubHyphens > pdfHyphens;
+}
+
 function classify(epubText, pdfText, score, contextScore = 0) {
   const a = displayNorm(epubText), b = displayNorm(pdfText);
   const ca = compact(a), cb = compact(b);
@@ -235,7 +270,9 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     const classification = classify(block.text, best?.text || "", score, contextScore);
     const status = score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
       ? "matched" : score >= 0.50 ? "review" : "unmatched";
-    const proposal = status === "matched" && displayNorm(block.text) !== displayNorm(best?.text || "")
+    const proposal = status === "matched" &&
+      proposalNorm(block.text) !== proposalNorm(best?.text || "") &&
+      !shouldPreserveEpubLexicalHyphen(block.text, best?.text || "")
       ? best?.text || null : null;
     results.push({
       block, score, rawScore: bestRaw, contextScore, candidate: best, status,
