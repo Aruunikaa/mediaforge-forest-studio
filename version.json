@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-22-text-continuity-simple-ui-v1",
+  "build": "2026-12-22-text-continuity-repair-boundary-safe-v2",
   "notes": [
+    "Text Continuity boundary-safety update: fix PDF whitespace regex handling; preserve Indonesian reduplication and clitic suffixes during line-wrap matching; never dehyphenate across PDF pages.",
     "Text Continuity Repair Simple UI V1: one-step PDF/EPUB comparison, concise correction review, and simplified export controls.",
     "Source Word Patch V1: applies verified word-for-word corrections directly to original HTML/XHTML source ranges, preserving all tags and attributes; malformed markup is never parsed and serialized back.",
     "Text Continuity Smart Spacing V1: infer a missing sentence space only between separate PDF.js text items when sentence punctuation is followed by a capitalized word; does not alter same-item text or cross-page boundaries.",
@@ -40,6 +41,7 @@
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "Text Continuity boundary-safety update: preserve lexical hyphens, reduplication, clitic suffixes, and PDF page boundaries while recognizing genuine line-wrap hyphenation.",
     "Text Continuity Repair Simple UI V1: combine file reading and matching into one action; hide technical extraction panels and simplify correction review.",
     "Text Continuity Source Word Patch V1: corrects mapped words in valid or malformed HTML directly in source while retaining original tags and attributes.",
     "Improved PDF reference extraction for missing spaces after sentence punctuation across separate PDF text items.",
@@ -69,6 +71,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Text Continuity boundary-safety update: correct PDF whitespace normalization and add regression coverage for reduplication, clitics, and page boundaries.",
     "Text Continuity Repair Simple UI V1: simplified PDF/EPUB workflow and correction review.",
     "Text Continuity Source Word Patch V1: applies one-to-one word corrections directly in source HTML/XHTML, preserving original markup; ambiguous/entity-heavy cases are skipped.",
     "PDF sentence spacing: preserve a likely word space between separate PDF.js items at sentence boundaries.",
