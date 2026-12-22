@@ -77,6 +77,14 @@ export async function readPdfReference(file, onProgress = () => {}) {
         const right = next.text.match(/^([A-Za-zÀ-ÿ]+)(.*)$/);
         if (!current.hasEOL || !left || !right) continue;
         if (preservedHyphenSuffix.test(right[1] + right[2])) continue;
+        // Repeated words split at a visual line ending are lexical hyphenation,
+        // not ordinary end-of-line word wrapping: keep the hyphen.
+        if (left[1].toLocaleLowerCase("id") === right[1].toLocaleLowerCase("id")) {
+          current.text = current.text + next.text;
+          normalizedLines.splice(i + 1, 1);
+          i--;
+          continue;
+        }
         current.text = current.text.slice(0, -1) + next.text;
         normalizedLines.splice(i + 1, 1);
         i--;
