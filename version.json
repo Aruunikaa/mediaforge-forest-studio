@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-22-text-continuity-word-boundary-spacing-v3",
+  "build": "2026-12-22-text-continuity-punctuation-spacing-v4",
   "notes": [
+    "Text Continuity punctuation and spacing repair: safely correct punctuation/spacing differences such as '?=' to '? ' inside one original text node, without changing letters, tags, or attributes.",
     "Text Continuity word-boundary spacing V1: safely inserts or removes spaces inside verified source text ranges even when word counts differ, while preserving inline tags and attributes.",
     "Text Continuity boundary-safety update: fix PDF whitespace regex handling; preserve Indonesian reduplication and clitic suffixes during line-wrap matching; never dehyphenate across PDF pages.",
     "Text Continuity Repair Simple UI V1: one-step PDF/EPUB comparison, concise correction review, and simplified export controls.",
@@ -42,6 +43,7 @@
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "Text Continuity punctuation spacing: source edits can now correct punctuation and spaces while preserving HTML markup; lexical word insertion/deletion remains blocked.",
     "Text Continuity word-boundary spacing: handle corrections such as KEARAH → KE ARAH without changing markup; regression tests cover inline tag preservation.",
     "Text Continuity boundary-safety update: preserve lexical hyphens, reduplication, clitic suffixes, and PDF page boundaries while recognizing genuine line-wrap hyphenation.",
     "Text Continuity Repair Simple UI V1: combine file reading and matching into one action; hide technical extraction panels and simplify correction review.",
@@ -73,6 +75,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Text Continuity punctuation spacing: support safe punctuation and whitespace-only source edits.",
     "Text Continuity word-boundary spacing: allow safe split/join word spacing corrections by source character mapping.",
     "Text Continuity boundary-safety update: correct PDF whitespace normalization and add regression coverage for reduplication, clitics, and page boundaries.",
     "Text Continuity Repair Simple UI V1: simplified PDF/EPUB workflow and correction review.",
