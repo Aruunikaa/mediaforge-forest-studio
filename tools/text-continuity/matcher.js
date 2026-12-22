@@ -72,7 +72,7 @@ function similarity(a, b, candidate) {
   const lengthFit = Math.pow(ratio, 0.45);
   return Math.min(1, (0.56 * words + 0.29 * chars + 0.15 * containment) * lengthFit);
 }
-function makePdfCandidates(pdf) {
+export function makePdfCandidates(pdf) {
   const candidates = [];
   // Flatten lines in reading order while retaining page identity. Windows may
   // cross one page boundary for matching, but the boundary remains explicit metadata.
@@ -117,12 +117,16 @@ function makePdfCandidates(pdf) {
       if (count > 1 && record.page === records[records.length - 2].page) {
         const previousLine = records[records.length - 2].text.trimEnd();
         const currentLine = record.text.trimStart();
+        const leftWord = previousLine.match(/([A-Za-zÀ-ÿ]{2,})[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/)?.[1] || "";
+        const rightWord = currentLine.match(/^([A-Za-zÀ-ÿ]+)/)?.[1] || "";
+        const preservedSuffix = /^(?:Nya|Mu|Ku|nya|mu|ku)$/i.test(rightWord);
+        const repeatedWord = leftWord && rightWord &&
+          leftWord.toLocaleLowerCase("id") === rightWord.toLocaleLowerCase("id");
         if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
-            /^[a-zà-öø-ÿ]/u.test(currentLine)) {
-          const dehyphenated = rawText.replace(
-            /[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s+([a-zà-öø-ÿ])/u,
-            "$1"
-          );
+            /^[a-zà-öø-ÿ]/u.test(currentLine) && !preservedSuffix && !repeatedWord) {
+          // Remove only the hyphen at this exact line boundary.
+          const prefix = rawText.slice(0, rawText.length - record.text.length);
+          const dehyphenated = prefix.replace(/[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s*$/, "") + currentLine;
           if (dehyphenated !== rawText) addCandidate(records, dehyphenated, position);
         }
       }
