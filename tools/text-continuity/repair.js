@@ -288,16 +288,15 @@ export async function inspectRepairCandidates(epubResult, results) {
     const block = parsed.get(path)?.[result.block.blockIndex];
     let reason = reasonFor(result, info, block);
     let sourcePlan = null;
-    if ((!info?.validXml || info?.recoveredHtml) && result?.status === "matched" &&
-        result.score >= 0.78 && result.candidate && !result.candidate.spansPages &&
-        result.proposal) {
+    if (result?.status === "matched" && result.score >= 0.78 &&
+        result.candidate && !result.candidate.spansPages && result.proposal) {
       sourcePlan = sourceWordPatch(rawMap.get(path) || "", result);
-      if (!sourcePlan.ok) reason = sourcePlan.reason;
-      else reason = "";
+      if (sourcePlan.ok) reason = "";
+      else if (!info?.validXml || info?.recoveredHtml) reason = sourcePlan.reason;
     }
     eligible[result.block.id] = reason
       ? { ok: false, selectable: false, reason }
-      : { ok: true, selectable: true, mode: sourcePlan?.mode || "xml", reason: "" };
+      : { ok: true, selectable: true, mode: sourcePlan?.ok ? sourcePlan.mode : "xml", reason: "" };
     if (result.proposal) {
       if (reason) {
         summary.skipped++;
@@ -333,17 +332,20 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
     const entry = epubResult.zip.file(path);
     if (!entry) throw new Error("File XHTML hilang: " + path);
     const raw = await entry.async("string");
-    if (!info?.validXml || info.recoveredHtml) {
+    if (fileResults.some(result => inspection?.eligible?.[result.block.id]?.mode === "source-word-patch")) {
       let patched = raw;
       const edits = [];
       for (const result of fileResults) {
-        if (!inspection?.eligible?.[result.block.id]?.ok ||
-            inspection.eligible[result.block.id].mode !== "source-word-patch") {
-          throw new Error("Blok " + result.block.id + " tidak lolos pemetaan sumber yang aman.");
+        if (!inspection?.eligible?.[result.block.id]?.ok) {
+          throw new Error("Blok " + result.block.id + " tidak lolos pemeriksaan keamanan.");
         }
-        const plan = sourceWordPatch(raw, result);
-        if (!plan.ok) throw new Error("Validasi ulang sumber gagal untuk " + result.block.id + ": " + plan.reason);
-        edits.push(...plan.edits);
+        if (inspection.eligible[result.block.id].mode === "source-word-patch") {
+          const plan = sourceWordPatch(raw, result);
+          if (!plan.ok) throw new Error("Validasi ulang sumber gagal untuk " + result.block.id + ": " + plan.reason);
+          edits.push(...plan.edits);
+        } else {
+          throw new Error("Pilihan dalam satu file mencampur mode sumber dan XML. Pisahkan pilihan lalu ekspor ulang.");
+        }
       }
       patched = applySourceEdits(raw, edits);
       // Verify every selected proposal is represented in the patched source while
