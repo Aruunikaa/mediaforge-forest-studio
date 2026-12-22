@@ -90,11 +90,20 @@ const VOID_TAGS = new Set(["area","base","br","col","embed","hr","img","input","
 const RAW_TEXT_TAGS = new Set(["script","style"]);
 
 function decodeHtmlText(value) {
-  // Decode entities only for comparison. Entity-containing source is deliberately
-  // rejected by the patch planner because entity decoding changes source offsets.
-  const holder = document.createElement("textarea");
-  holder.innerHTML = value;
-  return holder.value;
+  // Decode common entities for block matching. Entity-bearing text is rejected
+  // before offsets are planned, so this decoding is comparison-only.
+  return String(value).replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, code) => {
+    const key = code.toLowerCase();
+    if (key === "amp") return "&";
+    if (key === "lt") return "<";
+    if (key === "gt") return ">";
+    if (key === "quot") return '"';
+    if (key === "apos") return "'";
+    if (key === "nbsp") return "\u00a0";
+    if (key.startsWith("#x")) return String.fromCodePoint(parseInt(key.slice(2), 16));
+    if (key.startsWith("#")) return String.fromCodePoint(parseInt(key.slice(1), 10));
+    return entity;
+  });
 }
 
 function scanSourceBlocks(raw) {
@@ -169,7 +178,7 @@ function scanSourceBlocks(raw) {
   return blocks.filter(block => normalizeText(block.text));
 }
 
-function sourceWordPatch(raw, result) {
+export function sourceWordPatch(raw, result) {
   const target = result?.block;
   if (!target || !String(result.proposal || "").trim()) return { ok: false, reason: "Target atau proposal kosong." };
   const matches = scanSourceBlocks(raw).filter(block =>
