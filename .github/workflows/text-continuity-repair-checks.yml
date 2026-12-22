@@ -31,6 +31,9 @@ jobs:
           node --check tools/text-continuity/readers.js
           node --check tools/text-continuity/matcher.js
           node --check tools/text-continuity/repair.js
+          node --check tools/text-continuity/repair.test.js
           node --check app.js
+      - name: Test byte-preserving source word patches
+        run: node --test tools/text-continuity/repair.test.js
       - name: Validate version metadata JSON
         run: node -e "JSON.parse(require('node:fs').readFileSync('version.json', 'utf8'))"
