@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makePdfCandidates } from "./matcher.js";
+import { makePdfCandidates, shouldPreserveEpubLexicalHyphen } from "./matcher.js";
 
 const pdf = (...lines) => ({ pages: [{ page: 1, lines }] });
 
@@ -27,4 +27,18 @@ test("does not join words across PDF page boundaries", () => {
     { page: 2, lines: ["mum adalah batas paling tinggi."] }
   ]});
   assert.ok(!candidates.some(item => item.text.includes("maksimum")));
+});
+
+test("keeps correct EPUB teman-temannya when PDF extraction says temantemannya", () => {
+  assert.equal(shouldPreserveEpubLexicalHyphen("ibu teman-temannya.", "ibu temantemannya."), true);
+});
+
+test("keeps exact reduplication hyphens when PDF omits them", () => {
+  assert.equal(shouldPreserveEpubLexicalHyphen("anak-anak bermain.", "anak-anak bermain."), false);
+  assert.equal(shouldPreserveEpubLexicalHyphen("anak-anak bermain.", "anak-anak bermain."), false);
+  assert.equal(shouldPreserveEpubLexicalHyphen("anak-anak bermain.", "anakanak bermain."), true);
+});
+
+test("does not protect ordinary lexical hyphen differences as reduplication", () => {
+  assert.equal(shouldPreserveEpubLexicalHyphen("non-fiksi populer.", "nonfiksi populer."), false);
 });
