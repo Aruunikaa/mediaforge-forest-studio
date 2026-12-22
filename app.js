@@ -1104,7 +1104,7 @@ render.pdfcapture=async()=>{
 
 
 render.textcontinuity=()=>{
-content.innerHTML=\`<section class="panel">
+content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>Text Continuity Repair</h2><p>Samakan teks EPUB dengan PDF. PDF menjadi referensi isi, bukan pemenggalan baris.</p></div></div>
  <div class="grid two">
   <label class="field"><span>File PDF</span><input class="input" id="tcrPdf" type="file" accept=".pdf,application/pdf"><small class="hint">PDF harus memiliki teks yang bisa dipilih, bukan hasil scan.</small></label>
@@ -1125,7 +1125,7 @@ content.innerHTML=\`<section class="panel">
 </section>
 <section class="panel" style="margin-top:16px">
  <p class="hint">Kata dan tanda baca mengikuti PDF setelah pemenggalan baris dibersihkan. Struktur tag dan format EPUB dipertahankan. Kasus yang tidak bisa dipastikan akan dilewati, bukan ditebak.</p>
-</section>\`;
+</section>`;
 const pdfInput=$('#tcrPdf'),epubInput=$('#tcrEpub'),run=$('#tcrAnalyze'),matchBtn=$('#tcrMatch'),reset=$('#tcrReset'),status=$('#tcrStatus');
 const stats=$('#tcrStats'),pdfMeta=$('#tcrPdfMeta'),epubMeta=$('#tcrEpubMeta'),pdfPreview=$('#tcrPdfPreview'),epubPreview=$('#tcrEpubPreview');
 const resultsPanel=$('#tcrResultsPanel'),matchStats=$('#tcrMatchStats'),matchesEl=$('#tcrMatches'),filter=$('#tcrFilter'),resultMeta=$('#tcrResultMeta');
