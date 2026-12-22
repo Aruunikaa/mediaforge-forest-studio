@@ -84,6 +84,150 @@ function inlineSpacingPlan(element, proposal) {
   return replacements;
 }
 
+
+const WORD_RE = /[A-Za-z0-9À-ÖØ-öø-ÿ]+/g;
+const VOID_TAGS = new Set(["area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"]);
+const RAW_TEXT_TAGS = new Set(["script","style"]);
+
+function decodeHtmlText(value) {
+  // Decode entities only for comparison. Entity-containing source is deliberately
+  // rejected by the patch planner because entity decoding changes source offsets.
+  const holder = document.createElement("textarea");
+  holder.innerHTML = value;
+  return holder.value;
+}
+
+function scanSourceBlocks(raw) {
+  const blocks = [], openBlocks = [];
+  let i = 0, navDepth = 0, rawTextTag = "";
+  const addText = (start, end) => {
+    if (end <= start || navDepth) return;
+    const source = raw.slice(start, end);
+    if (!source || !source.trim()) return;
+    const decoded = decodeHtmlText(source);
+    for (const block of openBlocks) {
+      block.text += decoded;
+      block.segments.push({ start, end, source, decoded });
+    }
+  };
+  while (i < raw.length) {
+    if (rawTextTag) {
+      const closeAt = raw.toLowerCase().indexOf("</" + rawTextTag, i);
+      if (closeAt < 0) break;
+      i = closeAt;
+      rawTextTag = "";
+    }
+    if (raw[i] !== "<") {
+      const next = raw.indexOf("<", i);
+      const end = next < 0 ? raw.length : next;
+      addText(i, end);
+      i = end;
+      continue;
+    }
+    if (raw.startsWith("<!--", i)) {
+      const end = raw.indexOf("-->", i + 4);
+      i = end < 0 ? raw.length : end + 3;
+      continue;
+    }
+    // Find the end of a tag without treating > inside quoted attributes as a terminator.
+    let end = i + 1, quote = "";
+    for (; end < raw.length; end++) {
+      const ch = raw[end];
+      if (quote) { if (ch === quote) quote = ""; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === ">") { end++; break; }
+    }
+    if (end > raw.length || raw[end - 1] !== ">") { i++; continue; }
+    const token = raw.slice(i, end);
+    const match = token.match(/^<\s*(\/?)\s*([A-Za-z][\w:.-]*)/);
+    i = end;
+    if (!match) continue;
+    const closing = !!match[1], tag = match[2].split(":").pop().toLowerCase();
+    if (closing) {
+      if (tag === "nav" && navDepth) navDepth--;
+      for (let n = openBlocks.length - 1; n >= 0; n--) {
+        if (openBlocks[n].tag === tag) { openBlocks.splice(n, 1); break; }
+      }
+      continue;
+    }
+    if (tag === "nav") navDepth++;
+    if (BLOCK_TAGS.has(tag) && !navDepth) {
+      // HTML implicitly closes a paragraph when another block starts.
+      if (tag === "p") {
+        for (let n = openBlocks.length - 1; n >= 0; n--) {
+          if (openBlocks[n].tag === "p") { openBlocks.splice(n, 1); break; }
+        }
+      }
+      const block = { tag, text: "", segments: [] };
+      blocks.push(block);
+      openBlocks.push(block);
+    }
+    if (!VOID_TAGS.has(tag) && !/\/\s*>$/.test(token)) {
+      if (RAW_TEXT_TAGS.has(tag)) rawTextTag = tag;
+    }
+  }
+  return blocks.filter(block => normalizeText(block.text));
+}
+
+function sourceWordPatch(raw, result) {
+  const target = result?.block;
+  if (!target || !String(result.proposal || "").trim()) return { ok: false, reason: "Target atau proposal kosong." };
+  const matches = scanSourceBlocks(raw).filter(block =>
+    block.tag === String(target.tag || "").toLowerCase() &&
+    normalizeText(block.text) === normalizeText(target.text)
+  );
+  if (matches.length !== 1) return { ok: false, reason: matches.length
+    ? "Teks target muncul lebih dari sekali di sumber HTML; lokasi tidak unik."
+    : "Teks target tidak ditemukan persis di sumber HTML." };
+  const block = matches[0];
+  const allSegments = block.segments;
+  if (allSegments.some(segment => /&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]+);/i.test(segment.source))) {
+    return { ok: false, reason: "Blok mengandung HTML entity; pemetaan offset sumber belum cukup aman." };
+  }
+  const originalWords = [];
+  const sourceWords = [];
+  for (const segment of allSegments) {
+    WORD_RE.lastIndex = 0;
+    const local = [...segment.source.matchAll(WORD_RE)];
+    for (const token of local) {
+      originalWords.push(token[0]);
+      sourceWords.push({ start: segment.start + token.index, end: segment.start + token.index + token[0].length, value: token[0] });
+    }
+  }
+  WORD_RE.lastIndex = 0;
+  const expectedWords = normalizeText(target.text).match(WORD_RE) || [];
+  const proposedWords = normalizeText(result.proposal).match(WORD_RE) || [];
+  if (originalWords.length !== expectedWords.length ||
+      originalWords.some((word, index) => word !== expectedWords[index])) {
+    return { ok: false, reason: "Pemetaan kata sumber tidak identik dengan teks hasil recovery; perubahan dibatalkan." };
+  }
+  if (!proposedWords.length || proposedWords.length !== originalWords.length) {
+    return { ok: false, reason: "Jumlah kata berubah; koreksi ini membutuhkan pemetaan ulang yang belum aman." };
+  }
+  const edits = [];
+  for (let index = 0; index < originalWords.length; index++) {
+    if (originalWords[index] !== proposedWords[index]) {
+      edits.push({ start: sourceWords[index].start, end: sourceWords[index].end, value: proposedWords[index] });
+    }
+  }
+  if (!edits.length) return { ok: false, reason: "Tidak ada perubahan kata yang dapat diterapkan pada sumber." };
+  return { ok: true, edits, changedWords: edits.length, mode: "source-word-patch" };
+}
+
+function applySourceEdits(raw, edits) {
+  let output = raw;
+  const ordered = [...edits].sort((a, b) => b.start - a.start);
+  let lastStart = raw.length + 1;
+  for (const edit of ordered) {
+    if (edit.end > lastStart || edit.start < 0 || edit.end > raw.length) {
+      throw new Error("Rentang perubahan sumber bertumpuk atau tidak valid.");
+    }
+    output = output.slice(0, edit.start) + edit.value + output.slice(edit.end);
+    lastStart = edit.start;
+  }
+  return output;
+}
+
 function reasonFor(result, documentInfo, block) {
   if (!result || result.status !== "matched" || !result.candidate || !result.proposal) {
     return "Tidak ada proposal dengan status matched.";
@@ -112,37 +256,38 @@ export async function inspectRepairCandidates(epubResult, results) {
   if (!epubResult || !epubResult.zip) throw new Error("EPUB belum dibaca.");
   const documentMap = new Map((epubResult.documents || []).map(doc => [doc.path, doc]));
   const paths = [...new Set((results || []).map(r => r.block?.file).filter(Boolean))];
-  const parsed = new Map();
+  const rawMap = new Map(), parsed = new Map();
   for (const path of paths) {
     const info = documentMap.get(path);
-    if (!info || !info.validXml || info.recoveredHtml) continue;
     const entry = epubResult.zip.file(path);
-    if (!entry) continue;
-    try {
-      const doc = parseXml(await entry.async("string"), path);
-      parsed.set(path, collectBlocks(doc));
-    } catch (_) {
-      // A failed parse is a hard stop for that document, not a recovery opportunity.
+    if (!info || !entry) continue;
+    const raw = await entry.async("string");
+    rawMap.set(path, raw);
+    if (info.validXml && !info.recoveredHtml) {
+      try {
+        const doc = parseXml(raw, path);
+        parsed.set(path, collectBlocks(doc));
+      } catch (_) {}
     }
   }
 
   const eligible = {};
   const summary = { eligible: 0, skipped: 0, reasons: {} };
   for (const result of results || []) {
-    const path = result.block?.file;
-    const info = documentMap.get(path);
-    const blocks = parsed.get(path);
-    const block = blocks?.[result.block.blockIndex];
-    const reason = reasonFor(result, info, block);
-    // Malformed XHTML can still be selected for manual review. It is NOT
-    // export-eligible: without source offsets, DOM recovery/serialization could
-    // silently rewrite malformed markup. Keep the original bytes untouched.
-    const recoverableForReview = !!result?.proposal && result.status === "matched" &&
-      result.score >= 0.78 && !result.candidate?.spansPages &&
-      !!info?.recoveredHtml && !info?.validXml;
+    const path = result.block?.file, info = documentMap.get(path);
+    const block = parsed.get(path)?.[result.block.blockIndex];
+    let reason = reasonFor(result, info, block);
+    let sourcePlan = null;
+    if ((!info?.validXml || info?.recoveredHtml) && result?.status === "matched" &&
+        result.score >= 0.78 && result.candidate && !result.candidate.spansPages &&
+        result.proposal) {
+      sourcePlan = sourceWordPatch(rawMap.get(path) || "", result);
+      if (!sourcePlan.ok) reason = sourcePlan.reason;
+      else reason = "";
+    }
     eligible[result.block.id] = reason
-      ? { ok: false, selectable: recoverableForReview, reason }
-      : { ok: true, selectable: true, reason: "" };
+      ? { ok: false, selectable: false, reason }
+      : { ok: true, selectable: true, mode: sourcePlan?.mode || "xml", reason: "" };
     if (result.proposal) {
       if (reason) {
         summary.skipped++;
@@ -175,10 +320,31 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
   const replacements = new Map();
   for (const [path, fileResults] of byFile) {
     const info = documentMap.get(path);
-    if (!info?.validXml || info.recoveredHtml) throw new Error("Dokumen tidak aman untuk diedit: " + path);
     const entry = epubResult.zip.file(path);
     if (!entry) throw new Error("File XHTML hilang: " + path);
     const raw = await entry.async("string");
+    if (!info?.validXml || info.recoveredHtml) {
+      let patched = raw;
+      const edits = [];
+      for (const result of fileResults) {
+        if (!inspection?.eligible?.[result.block.id]?.ok ||
+            inspection.eligible[result.block.id].mode !== "source-word-patch") {
+          throw new Error("Blok " + result.block.id + " tidak lolos pemetaan sumber yang aman.");
+        }
+        const plan = sourceWordPatch(raw, result);
+        if (!plan.ok) throw new Error("Validasi ulang sumber gagal untuk " + result.block.id + ": " + plan.reason);
+        edits.push(...plan.edits);
+      }
+      patched = applySourceEdits(raw, edits);
+      // Verify every selected proposal is represented in the patched source while
+      // retaining all tag/attribute bytes outside the exact word ranges.
+      for (const result of fileResults) {
+        const check = sourceWordPatch(patched, result);
+        if (check.ok) throw new Error("Verifikasi pasca-edit gagal untuk " + result.block.id + ".");
+      }
+      replacements.set(path, patched);
+      continue;
+    }
     const doc = parseXml(raw, path);
     const blocks = collectBlocks(doc);
     for (const result of fileResults) {
