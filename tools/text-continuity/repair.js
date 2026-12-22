@@ -178,6 +178,45 @@ function scanSourceBlocks(raw) {
   return blocks.filter(block => normalizeText(block.text));
 }
 
+function sourceWhitespacePatch(raw, block, proposal) {
+  const chars = [];
+  for (const segment of block.segments) {
+    for (let offset = 0; offset < segment.source.length; offset++) {
+      const char = segment.source[offset];
+      if (!/\s/.test(char)) chars.push({
+        char, start: segment.start + offset, end: segment.start + offset + 1
+      });
+    }
+  }
+  const proposed = [...String(proposal || "").replace(/\u00a0/g, " ").normalize("NFKC")];
+  const proposedChars = proposed.filter(char => !/\s/.test(char));
+  if (!chars.length || chars.map(item => item.char).join("") !== proposedChars.join("")) return null;
+  const desired = [];
+  for (let i = 0; i < proposed.length; i++) {
+    if (/\s/.test(proposed[i])) continue;
+    let j = i + 1, spaces = "";
+    while (j < proposed.length && /\s/.test(proposed[j])) spaces += proposed[j++];
+    desired.push(spaces);
+  }
+  if (desired.length !== chars.length) return null;
+  const edits = [];
+  for (let i = 0; i < chars.length - 1; i++) {
+    const left = chars[i], right = chars[i + 1];
+    const gap = raw.slice(left.end, right.start);
+    // Never cross markup. If a tag sits between the two characters, its exact
+    // bytes and the text-node boundary are left untouched for manual review.
+    if (!/^\s*$/.test(gap)) {
+      if (desired[i] !== gap) return null;
+      continue;
+    }
+    if (gap !== desired[i]) {
+      edits.push({ start: left.end, end: right.start, value: desired[i] });
+    }
+  }
+  if (!edits.length) return null;
+  return { ok: true, edits, changedWords: 0, changedSpacing: edits.length, mode: "source-whitespace-patch" };
+}
+
 export function sourceWordPatch(raw, result) {
   const target = result?.block;
   if (!target || !String(result.proposal || "").trim()) return { ok: false, reason: "Target atau proposal kosong." };
@@ -210,8 +249,11 @@ export function sourceWordPatch(raw, result) {
       originalWords.some((word, index) => word !== expectedWords[index])) {
     return { ok: false, reason: "Pemetaan kata sumber tidak identik dengan teks hasil recovery; perubahan dibatalkan." };
   }
-  if (!proposedWords.length || proposedWords.length !== originalWords.length) {
-    return { ok: false, reason: "Jumlah kata berubah; koreksi ini membutuhkan pemetaan ulang yang belum aman." };
+  if (!proposedWords.length) return { ok: false, reason: "Proposal tidak memiliki kata yang bisa dipetakan." };
+  if (proposedWords.length !== originalWords.length) {
+    const spacingPlan = sourceWhitespacePatch(raw, block, result.proposal);
+    if (spacingPlan) return spacingPlan;
+    return { ok: false, reason: "Jumlah kata berubah dan perbedaannya bukan sekadar spasi yang bisa dipetakan tanpa menyentuh markup." };
   }
   const edits = [];
   for (let index = 0; index < originalWords.length; index++) {
