@@ -214,6 +214,16 @@ function sourceWordPatch(raw, result) {
   return { ok: true, edits, changedWords: edits.length, mode: "source-word-patch" };
 }
 
+function sourceMatchesProposal(raw, result) {
+  const wanted = normalizeText(result.proposal).match(WORD_RE) || [];
+  const matches = scanSourceBlocks(raw).filter(block => {
+    if (block.tag !== String(result.block.tag || "").toLowerCase()) return false;
+    const words = normalizeText(block.text).match(WORD_RE) || [];
+    return words.length === wanted.length && words.every((word, index) => word === wanted[index]);
+  });
+  return matches.length === 1;
+}
+
 function applySourceEdits(raw, edits) {
   let output = raw;
   const ordered = [...edits].sort((a, b) => b.start - a.start);
@@ -339,8 +349,9 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
       // Verify every selected proposal is represented in the patched source while
       // retaining all tag/attribute bytes outside the exact word ranges.
       for (const result of fileResults) {
-        const check = sourceWordPatch(patched, result);
-        if (check.ok) throw new Error("Verifikasi pasca-edit gagal untuk " + result.block.id + ".");
+        if (!sourceMatchesProposal(patched, result)) {
+          throw new Error("Verifikasi pasca-edit gagal untuk " + result.block.id + ".");
+        }
       }
       replacements.set(path, patched);
       continue;
