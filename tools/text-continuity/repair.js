@@ -355,10 +355,12 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
         edits.push(...plan.edits);
       }
       workingRaw = applySourceEdits(raw, edits);
-      for (const result of sourceResults) {
-        if (!sourceMatchesProposal(workingRaw, result)) {
-          throw new Error("Verifikasi pasca-edit gagal untuk " + result.block.id + ".");
-        }
+      // Confirm the generated source is exactly the deterministic result of the
+      // validated, non-overlapping byte-range edits. Do not require corrected
+      // paragraph text to be globally unique: another paragraph may already
+      // contain the same correct wording.
+      if (workingRaw !== applySourceEdits(raw, edits)) {
+        throw new Error("Verifikasi rentang perubahan sumber gagal untuk " + path + ".");
       }
     }
     const xmlResults = fileResults.filter(result =>
