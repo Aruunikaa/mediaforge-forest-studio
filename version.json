@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-22-text-continuity-source-export-routing-v5",
+  "build": "2026-12-22-text-continuity-protect-correct-reduplication-v6",
   "notes": [
+    "Text Continuity protects correct EPUB reduplication hyphens (e.g. teman-temannya) when PDF text extraction omits the hyphen.",
     "Fix source export routing so all byte-preserving source patch modes are exported without entering XML serialization.",
     "Text Continuity punctuation and spacing repair: safely correct punctuation/spacing differences such as '?=' to '? ' inside one original text node, without changing letters, tags, or attributes.",
     "Text Continuity word-boundary spacing V1: safely inserts or removes spaces inside verified source text ranges even when word counts differ, while preserving inline tags and attributes.",
@@ -44,6 +45,7 @@
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "Preserve correct Indonesian reduplication in EPUB when PDF extraction drops its lexical hyphen; do not replace a correct EPUB form with an incorrect PDF form.",
     "Fix export routing for source-whitespace-patch and source-word-patch modes in malformed XHTML.",
     "Text Continuity punctuation spacing: source edits can now correct punctuation and spaces while preserving HTML markup; lexical word insertion/deletion remains blocked.",
     "Text Continuity word-boundary spacing: handle corrections such as KEARAH → KE ARAH without changing markup; regression tests cover inline tag preservation.",
@@ -77,6 +79,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Protect correct EPUB reduplication hyphens from incorrect PDF text extraction.",
     "Fix source-level export routing for all source patch modes.",
     "Text Continuity punctuation spacing: support safe punctuation and whitespace-only source edits.",
     "Text Continuity word-boundary spacing: allow safe split/join word spacing corrections by source character mapping.",
