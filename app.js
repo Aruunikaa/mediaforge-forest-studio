@@ -1192,7 +1192,7 @@ const renderMatches=()=>{
    <div class="tcr-diagnosis"><b>${escHtml(r.type)}</b><span>${escHtml(r.detail)}</span></div>
    ${r.candidate?`<details class="tcr-proposal" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Repair Preview · lihat perbedaan kata</summary><p class="hint">Merah = teks EPUB yang tidak ditemukan di PDF. Hijau = teks PDF yang tidak ditemukan di EPUB. Ini hanya pratinjau, belum mengubah EPUB.</p>${renderWordDiff(r.block.text,r.candidate.text)}</details>`:''}
    ${r.proposal?`<div class="tcr-proposal"><small>USULAN BERDASARKAN PDF · BELUM DITERAPKAN</small><p>${escHtml(r.proposal)}</p></div>`:''}
-   ${r.proposal?(()=>{const state=repairResult?.eligible?.[r.block.id];return state?.ok?`<label class="check" style="margin-top:10px"><input type="checkbox" data-tcr-repair="${escHtml(r.block.id)}" ${repairSelection.has(r.block.id)?'checked':''}> Pilih blok ini untuk diperbaiki</label>`:`<p class="hint" style="margin-top:10px">Tidak bisa diterapkan: ${escHtml(state?.reason||'Belum diperiksa oleh Repair Engine.')}</p>`;})():''}
+   ${r.proposal?(()=>{const state=repairResult?.eligible?.[r.block.id];const canSelect=!!state?.ok;return `<div style="margin-top:10px"><label class="check"><input type="checkbox" data-tcr-repair="${escHtml(r.block.id)}" ${repairSelection.has(r.block.id)?'checked':''} ${canSelect?'':'disabled'}> Pilih blok ini untuk diperbaiki</label>${canSelect?'':`<p class="hint" style="margin:6px 0 0 24px">Tidak bisa dipilih: ${escHtml(state?.reason||'Belum diperiksa oleh Repair Engine.')}</p>`}</div>`;})():''}
   </article>`;
  }).join('')||'<p class="hint">Tidak ada hasil pada filter ini.</p>';
  updateRepairControls();
