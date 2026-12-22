@@ -100,8 +100,8 @@ function reasonFor(result, documentInfo, block) {
     return "Teks target berubah sejak analisis; jalankan analisis ulang.";
   }
   if (!String(result.proposal).trim()) return "Proposal PDF kosong.";
-  const targetWords = normalizeText(result.block.text).split(/\\s+/).filter(Boolean).length;
-  const proposalWords = normalizeText(result.proposal).split(/\\s+/).filter(Boolean).length;
+  const targetWords = normalizeText(result.block.text).split(/\s+/).filter(Boolean).length;
+  const proposalWords = normalizeText(result.proposal).split(/\s+/).filter(Boolean).length;
   if (!targetWords || proposalWords < targetWords * 0.72 || proposalWords > targetWords * 1.28) {
     return "Panjang proposal terlalu berbeda dari blok target; kemungkinan kandidat mencakup teks di luar paragraf.";
   }
