@@ -1,5 +1,5 @@
 // MediaForge Text Continuity Repair · Repair Engine V1
-// Conservative XHTML edits: preserve supported inline markup and correct only anchored word mismatches.
+// Conservative XHTML edits: preserve supported inline markup and only redistribute whitespace.
 const BLOCK_TAGS = new Set(["p","h1","h2","h3","h4","h5","h6","blockquote","figcaption","dt","dd"]);
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const INLINE_TAGS = new Set(["span","b","strong","i","em","u","s","sup","sub","a","small","mark","code","abbr","cite","q","label"]);
@@ -51,68 +51,36 @@ function collectInlineTextNodes(element) {
   return nodes;
 }
 
-function wordCorrectionPlan(element, proposal) {
+function inlineSpacingPlan(element, proposal) {
   let nodes;
   try { nodes = collectInlineTextNodes(element); } catch (_) { return null; }
   const source = nodes.map(node => node.nodeValue || "").join("");
-  const targetTokens = [...source.matchAll(/[A-Za-z0-9À-ÖØ-öø-ÿ]+/g)]
-    .map(match => ({ text: match[0], start: match.index, end: match.index + match[0].length }));
-  const referenceTokens = [...String(proposal || "").matchAll(/[A-Za-z0-9À-ÖØ-öø-ÿ]+/g)]
-    .map(match => match[0]);
-  if (referenceTokens.length < 4 || targetTokens.length < referenceTokens.length) return null;
+  const compactSource = source.replace(/\s+/g, "");
+  const normalizedProposal = String(proposal || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  if (!compactSource || compactSource !== normalizedProposal.replace(/\s+/g, "")) return null;
 
-  // Find the best same-length window in the EPUB block. This deliberately
-  // allows unmatched heading/prefix/suffix text to remain outside the repair.
-  let best = null, bestScore = -1, tied = false;
-  for (let start = 0; start <= targetTokens.length - referenceTokens.length; start++) {
-    let exact = 0;
-    for (let i = 0; i < referenceTokens.length; i++) {
-      if (targetTokens[start + i].text.toLocaleLowerCase("id") === referenceTokens[i].toLocaleLowerCase("id")) exact++;
-    }
-    const score = exact / referenceTokens.length;
-    if (score > bestScore) {
-      best = start; bestScore = score; tied = false;
-    } else if (score === bestScore) tied = true;
-  }
-  if (best === null || tied || bestScore < 0.72) return null;
-
-  const edits = [];
-  for (let i = 0; i < referenceTokens.length; i++) {
-    const target = targetTokens[best + i];
-    const expected = referenceTokens[i];
-    if (target.text.toLocaleLowerCase("id") === expected.toLocaleLowerCase("id")) continue;
-    // A one-word correction needs an exact word anchor on both sides.
-    // Unanchored or adjacent multiword differences are left for manual review.
-    const left = i > 0 && targetTokens[best + i - 1].text.toLocaleLowerCase("id") === referenceTokens[i - 1].toLocaleLowerCase("id");
-    const right = i + 1 < referenceTokens.length &&
-      targetTokens[best + i + 1].text.toLocaleLowerCase("id") === referenceTokens[i + 1].toLocaleLowerCase("id");
-    if (!left || !right) return null;
-    edits.push({ start: target.start, end: target.end, value: expected });
-  }
-  if (!edits.length) return null;
-
-  const ranges = [];
-  let offset = 0;
-  for (const node of nodes) {
-    const length = (node.nodeValue || "").length;
-    ranges.push({ node, start: offset, end: offset + length });
-    offset += length;
-  }
-  const byNode = new Map();
-  for (const edit of edits) {
-    const range = ranges.find(item => edit.start >= item.start && edit.end <= item.end);
-    if (!range) return null; // Never replace a word split across formatting nodes.
-    if (!byNode.has(range.node)) byNode.set(range.node, []);
-    byNode.get(range.node).push({ start: edit.start - range.start, end: edit.end - range.start, value: edit.value });
+  // Only whitespace may change. Each original non-whitespace character stays
+  // in its original text node, so span/bold/italic/link elements remain intact.
+  const proposalChars = [...normalizedProposal];
+  const proposalWhitespaceAfter = new Map();
+  let nonSpaceIndex = 0;
+  for (let i = 0; i < proposalChars.length; i++) {
+    if (/\s/.test(proposalChars[i])) continue;
+    let j = i + 1, spaces = "";
+    while (j < proposalChars.length && /\s/.test(proposalChars[j])) spaces += proposalChars[j++];
+    proposalWhitespaceAfter.set(nonSpaceIndex++, spaces);
   }
   const replacements = [];
-  for (const [node, nodeEdits] of byNode) {
-    let value = node.nodeValue || "";
-    for (const edit of nodeEdits.sort((a, b) => b.start - a.start)) {
-      value = value.slice(0, edit.start) + edit.value + value.slice(edit.end);
+  let index = 0;
+  for (const node of nodes) {
+    let value = "";
+    for (const char of [...(node.nodeValue || "")]) {
+      if (/\s/.test(char)) continue;
+      value += char + (proposalWhitespaceAfter.get(index++) || "");
     }
     replacements.push({ node, value });
   }
+  if (index !== nonSpaceIndex) return null;
   return replacements;
 }
 
@@ -126,8 +94,8 @@ function reasonFor(result, documentInfo, block) {
     return "Dokumen XHTML memakai fallback/recovery atau bukan XML valid.";
   }
   if (!block) return "Blok EPUB tidak ditemukan pada posisi aslinya.";
-  const plan = wordCorrectionPlan(block.element, result.proposal);
-  if (!plan) return "Perbedaan kata tidak memiliki pasangan satu-ke-satu yang cukup aman, atau markup tidak didukung. Blok ini dilewati agar judul dan format tidak berubah.";
+  const nodes = inlineSpacingPlan(block.element, result.proposal);
+  if (!nodes) return "Perbedaan bukan sekadar spasi, atau markup di dalam blok tidak didukung. Blok ini dilewati agar format tidak rusak.";
   if (normalizeText(block.element.textContent) !== result.block.text) {
     return "Teks target berubah sejak analisis; jalankan analisis ulang.";
   }
@@ -208,8 +176,8 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
       const block = blocks[result.block.blockIndex];
       const reason = reasonFor(result, info, block);
       if (reason) throw new Error("Validasi ulang gagal untuk " + result.block.id + ": " + reason);
-      const plan = wordCorrectionPlan(block.element, result.proposal);
-      if (!plan) throw new Error("Word correction plan tidak aman untuk " + result.block.id);
+      const plan = inlineSpacingPlan(block.element, result.proposal);
+      if (!plan) throw new Error("Inline spacing plan tidak aman untuk " + result.block.id);
       for (const item of plan) item.node.nodeValue = item.value;
     }
     const serializedBody = new XMLSerializer().serializeToString(doc);
