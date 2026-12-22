@@ -144,6 +144,29 @@ function locationPenalty(candidate, cursor, totalCandidates) {
   if (delta > totalCandidates * 0.22) return Math.min(0.12, (delta / totalCandidates) * 0.25);
   return 0;
 }
+function hasIndonesianReduplication(text) {
+  const value = displayNorm(text);
+  const parts = value.match(/[a-zà-öø-ÿ]+(?:-[a-zà-öø-ÿ]+)+/gi) || [];
+  return parts.some(part => {
+    const pieces = part.split("-");
+    if (pieces.length !== 2) return false;
+    const [first, second] = pieces;
+    if (first === second) return true;
+    // Partial reduplication with common Indonesian clitics/possessive endings:
+    // teman-temannya, rumah-rumahnya, buku-bukuku, anak-anaknya.
+    return second.startsWith(first) &&
+      /^(?:nya|mu|ku|lah|kah|pun)?$/i.test(second.slice(first.length));
+  });
+}
+
+export function shouldPreserveEpubLexicalHyphen(epubText, pdfText) {
+  if (!epubText || !pdfText || !hasIndonesianReduplication(epubText)) return false;
+  if (compact(epubText) !== compact(pdfText)) return false;
+  const epubHyphens = (String(epubText).match(/[-\u2010-\u2015]/g) || []).length;
+  const pdfHyphens = (String(pdfText).match(/[-\u2010-\u2015]/g) || []).length;
+  return epubHyphens > pdfHyphens;
+}
+
 function classify(epubText, pdfText, score, contextScore = 0) {
   const a = displayNorm(epubText), b = displayNorm(pdfText);
   const ca = compact(a), cb = compact(b);
@@ -247,7 +270,9 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     const classification = classify(block.text, best?.text || "", score, contextScore);
     const status = score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
       ? "matched" : score >= 0.50 ? "review" : "unmatched";
-    const proposal = status === "matched" && proposalNorm(block.text) !== proposalNorm(best?.text || "")
+    const proposal = status === "matched" &&
+      proposalNorm(block.text) !== proposalNorm(best?.text || "") &&
+      !shouldPreserveEpubLexicalHyphen(block.text, best?.text || "")
       ? best?.text || null : null;
     results.push({
       block, score, rawScore: bestRaw, contextScore, candidate: best, status,
