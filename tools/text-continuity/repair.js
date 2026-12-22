@@ -332,35 +332,38 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
     const entry = epubResult.zip.file(path);
     if (!entry) throw new Error("File XHTML hilang: " + path);
     const raw = await entry.async("string");
-    if (fileResults.some(result => inspection?.eligible?.[result.block.id]?.mode === "source-word-patch")) {
-      let patched = raw;
+    const sourceResults = fileResults.filter(result =>
+      inspection?.eligible?.[result.block.id]?.mode === "source-word-patch");
+    let workingRaw = raw;
+    if (sourceResults.length) {
       const edits = [];
-      for (const result of fileResults) {
+      for (const result of sourceResults) {
         if (!inspection?.eligible?.[result.block.id]?.ok) {
           throw new Error("Blok " + result.block.id + " tidak lolos pemeriksaan keamanan.");
         }
-        if (inspection.eligible[result.block.id].mode === "source-word-patch") {
-          const plan = sourceWordPatch(raw, result);
-          if (!plan.ok) throw new Error("Validasi ulang sumber gagal untuk " + result.block.id + ": " + plan.reason);
-          edits.push(...plan.edits);
-        } else {
-          throw new Error("Pilihan dalam satu file mencampur mode sumber dan XML. Pisahkan pilihan lalu ekspor ulang.");
-        }
+        const plan = sourceWordPatch(raw, result);
+        if (!plan.ok) throw new Error("Validasi ulang sumber gagal untuk " + result.block.id + ": " + plan.reason);
+        edits.push(...plan.edits);
       }
-      patched = applySourceEdits(raw, edits);
-      // Verify every selected proposal is represented in the patched source while
-      // retaining all tag/attribute bytes outside the exact word ranges.
-      for (const result of fileResults) {
-        if (!sourceMatchesProposal(patched, result)) {
+      workingRaw = applySourceEdits(raw, edits);
+      for (const result of sourceResults) {
+        if (!sourceMatchesProposal(workingRaw, result)) {
           throw new Error("Verifikasi pasca-edit gagal untuk " + result.block.id + ".");
         }
       }
-      replacements.set(path, patched);
+    }
+    const xmlResults = fileResults.filter(result =>
+      inspection?.eligible?.[result.block.id]?.mode !== "source-word-patch");
+    if (xmlResults.length && (!info?.validXml || info.recoveredHtml)) {
+      throw new Error("Dokumen HTML rusak hanya mendukung koreksi kata dengan pemetaan sumber yang aman.");
+    }
+    if (!xmlResults.length) {
+      replacements.set(path, workingRaw);
       continue;
     }
-    const doc = parseXml(raw, path);
+    const doc = parseXml(workingRaw, path);
     const blocks = collectBlocks(doc);
-    for (const result of fileResults) {
+    for (const result of xmlResults) {
       const block = blocks[result.block.blockIndex];
       const reason = reasonFor(result, info, block);
       if (reason) throw new Error("Validasi ulang gagal untuk " + result.block.id + ": " + reason);
@@ -369,7 +372,7 @@ export async function buildRepairedEpub(epubResult, results, selectedIds, inspec
       for (const item of plan) item.node.nodeValue = item.value;
     }
     const serializedBody = new XMLSerializer().serializeToString(doc);
-    const declaration = raw.match(/^\s*(<\?xml[^?]*\?>)/i)?.[1] || "";
+    const declaration = workingRaw.match(/^\s*(<\?xml[^?]*\?>)/i)?.[1] || "";
     const serialized = declaration
       ? declaration + "\n" + serializedBody.replace(/^\s*<\?xml[^?]*\?>\s*/i, "")
       : serializedBody;
