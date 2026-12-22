@@ -33,6 +33,12 @@ test("tolerates unmatched closing inline tags without rewriting them", () => {
   assert.equal(apply(raw, plan.edits), '<p class="x">Satu</span> tiga.</p>');
 });
 
+test("allows a corrected phrase that already exists in another paragraph", () => {
+  const raw = "<p>Satu dua.</p><p>Satu tiga.</p>";
+  const plan = sourceWordPatch(raw, result("Satu dua.", "Satu tiga."));
+  assert.equal(plan.ok, true);
+});
+
 test("rejects duplicate target blocks", () => {
   const raw = "<p>Satu dua.</p><p>Satu dua.</p>";
   const plan = sourceWordPatch(raw, result("Satu dua.", "Satu tiga."));
