@@ -1,0 +1,36 @@
+name: Text Continuity Repair Checks
+
+on:
+  pull_request:
+    paths:
+      - "tools/text-continuity/**"
+      - "app.js"
+      - "version.json"
+      - ".github/workflows/text-continuity-repair-checks.yml"
+  push:
+    branches:
+      - main
+      - feature/text-continuity-inline-markup-repair
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-metadata:
+    name: Syntax and metadata validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check Text Continuity JavaScript syntax
+        run: |
+          node --check tools/text-continuity/readers.js
+          node --check tools/text-continuity/matcher.js
+          node --check tools/text-continuity/repair.js
+          node --check app.js
+      - name: Validate version metadata JSON
+        run: node -e "JSON.parse(require('node:fs').readFileSync('version.json', 'utf8'))"
