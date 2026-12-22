@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sourceWordPatch } from "./repair.js";
+
+const result = (text, proposal, tag = "p") => ({
+  status: "matched",
+  score: 0.93,
+  candidate: { spansPages: false },
+  proposal,
+  block: { tag, text }
+});
+
+function apply(raw, edits) {
+  let out = raw;
+  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, edit.start) + edit.value + out.slice(edit.end);
+  }
+  return out;
+}
+
+test("patches only words while retaining malformed tags and attributes byte-for-byte", () => {
+  const raw = '<p class="calibre1"><b class="calibre10">Halo</b></span> dunia.</p>';
+  const plan = sourceWordPatch(raw, result("Halo dunia.", "Hai dunia."));
+  assert.equal(plan.ok, true);
+  assert.equal(plan.changedWords, 1);
+  assert.equal(apply(raw, plan.edits), '<p class="calibre1"><b class="calibre10">Hai</b></span> dunia.</p>');
+});
+
+test("tolerates unmatched closing inline tags without rewriting them", () => {
+  const raw = '<p class="x">Satu</span> dua.</p>';
+  const plan = sourceWordPatch(raw, result("Satu dua.", "Satu tiga."));
+  assert.equal(plan.ok, true);
+  assert.equal(apply(raw, plan.edits), '<p class="x">Satu</span> tiga.</p>');
+});
+
+test("rejects duplicate target blocks", () => {
+  const raw = "<p>Satu dua.</p><p>Satu dua.</p>";
+  const plan = sourceWordPatch(raw, result("Satu dua.", "Satu tiga."));
+  assert.equal(plan.ok, false);
+  assert.match(plan.reason, /lebih dari sekali/);
+});
+
+test("rejects changed word counts rather than shifting later words", () => {
+  const raw = "<p>Satu dua tiga.</p>";
+  const plan = sourceWordPatch(raw, result("Satu dua tiga.", "Satu sangat dua tiga."));
+  assert.equal(plan.ok, false);
+  assert.match(plan.reason, /Jumlah kata berubah/);
+});
+
+test("rejects a word split across inline tag boundaries", () => {
+  const raw = "<p>MAK<b>SIMUM</b> lainnya.</p>";
+  const plan = sourceWordPatch(raw, result("MAKSIMUM lainnya.", "MAKSIMUM lainnya."));
+  assert.equal(plan.ok, false);
+});
+
+test("rejects entity-containing text instead of changing encoded source offsets", () => {
+  const raw = "<p>Satu &amp; dua.</p>";
+  const plan = sourceWordPatch(raw, result("Satu & dua.", "Satu dan dua."));
+  assert.equal(plan.ok, false);
+});
