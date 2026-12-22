@@ -206,9 +206,10 @@ function sourceWhitespacePatch(raw, block, proposal) {
     // Never cross markup. If a tag sits between the two characters, its exact
     // bytes and the text-node boundary are left untouched for manual review.
     if (!/^\s*$/.test(gap)) {
-      // Existing inline tags may sit between text nodes. Leave that boundary
-      // alone when it has no whitespace to change; never rewrite the tag bytes.
-      if (desired[i] || /\s/.test(gap.replace(/<[^>]*>/g, ""))) return null;
+      // Inline tags may sit between text nodes. Compare only visible whitespace
+      // outside tag tokens, and never rewrite markup or change that boundary.
+      const visibleGap = gap.replace(/<[^>]*>/g, "");
+      if (visibleGap !== desired[i]) return null;
       continue;
     }
     if (gap !== desired[i]) {
