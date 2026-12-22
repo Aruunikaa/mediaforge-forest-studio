@@ -227,7 +227,10 @@ function sourceSingleSegmentPatch(raw, block, proposal) {
   if (!source || /&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]+);/i.test(source)) return null;
   const desired = normalizeText(proposal);
   const current = normalizeText(source);
-  if (!desired || current === desired) return null;
+  const wordChars = value => (value.match(/[A-Za-z0-9À-ÖØ-öø-ÿ]/g) || []).join("").toLocaleLowerCase("id");
+  // This path may alter punctuation and spacing, but never add, remove, or
+  // rewrite letters/digits. Actual word substitutions use the token mapper.
+  if (!desired || current === desired || wordChars(current) !== wordChars(desired)) return null;
   let prefix = 0;
   while (prefix < current.length && prefix < desired.length &&
          current[prefix] === desired[prefix]) prefix++;
