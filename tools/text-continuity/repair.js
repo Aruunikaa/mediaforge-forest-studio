@@ -220,6 +220,40 @@ function sourceWhitespacePatch(raw, block, proposal) {
   return { ok: true, edits, changedWords: 0, changedSpacing: edits.length, mode: "source-whitespace-patch" };
 }
 
+function sourceSingleSegmentPatch(raw, block, proposal) {
+  if (block.segments.length !== 1) return null;
+  const segment = block.segments[0];
+  const source = segment.source;
+  if (!source || /&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]+);/i.test(source)) return null;
+  const desired = normalizeText(proposal);
+  const current = normalizeText(source);
+  if (!desired || current === desired) return null;
+  let prefix = 0;
+  while (prefix < current.length && prefix < desired.length &&
+         current[prefix] === desired[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < current.length - prefix && suffix < desired.length - prefix &&
+         current[current.length - 1 - suffix] === desired[desired.length - 1 - suffix]) suffix++;
+  const oldMiddle = current.slice(prefix, current.length - suffix);
+  const newMiddle = desired.slice(prefix, desired.length - suffix);
+  if (!oldMiddle && !newMiddle) return null;
+  // The edit is confined to one original text node. No tag or attribute is
+  // parsed, moved, or serialized. This covers punctuation/spacing corrections
+  // such as "?=" -> "? " as well as split/joined words.
+  const leading = source.match(/^\s*/)?.[0] || "";
+  const trailing = source.match(/\s*$/)?.[0] || "";
+  const start = segment.start + leading.length + prefix;
+  const end = segment.start + source.length - trailing.length - suffix;
+  if (start < segment.start || end > segment.end || start > end) return null;
+  return {
+    ok: true,
+    edits: [{ start, end, value: newMiddle }],
+    changedWords: 0,
+    changedText: true,
+    mode: "source-word-patch"
+  };
+}
+
 export function sourceWordPatch(raw, result) {
   const target = result?.block;
   if (!target || !String(result.proposal || "").trim()) return { ok: false, reason: "Target atau proposal kosong." };
@@ -254,9 +288,15 @@ export function sourceWordPatch(raw, result) {
   }
   if (!proposedWords.length) return { ok: false, reason: "Proposal tidak memiliki kata yang bisa dipetakan." };
   if (proposedWords.length !== originalWords.length) {
+    const singlePlan = sourceSingleSegmentPatch(raw, block, result.proposal);
+    if (singlePlan) return singlePlan;
     const spacingPlan = sourceWhitespacePatch(raw, block, result.proposal);
     if (spacingPlan) return spacingPlan;
-    return { ok: false, reason: "Jumlah kata berubah dan perbedaannya bukan sekadar spasi yang bisa dipetakan tanpa menyentuh markup." };
+    return { ok: false, reason: "Perbedaan kata/tanda baca tidak bisa dipetakan dengan aman pada batas teks yang tersedia." };
+  }
+  if (block.segments.length === 1) {
+    const singlePlan = sourceSingleSegmentPatch(raw, block, result.proposal);
+    if (singlePlan) return singlePlan;
   }
   const edits = [];
   for (let index = 0; index < originalWords.length; index++) {
