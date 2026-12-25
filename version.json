@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-25-pdf-epub-comparison-noise-filter-v1",
+  "build": "2026-12-25-pdf-epub-comparison-noise-filter-v2",
   "notes": [
+    "Fix PDF line-position retention for repeated header/footer detection; formatting-only differences no longer create word-repair proposals.",
     "Text comparison ignores recurring PDF headers and footers near page edges when matching paragraphs; source PDF and EPUB content remain unchanged.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker from navigation, dashboard, and tutorial.",
     "PWA update detection: register service worker with the current build identifier, bypass HTTP cache for worker updates, and expose a manual Check update control.",
@@ -45,6 +46,7 @@
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "Improved PDF/EPUB comparison: header/footer detection now receives page positions, and punctuation/spacing-only differences are not proposed as word corrections.",
     "PDF/EPUB comparison now skips repeated page headers and footers when matching text.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker from the app interface.",
     "PWA update detection now uses version.json build metadata and a versioned service worker URL; users can manually check for updates without hard refresh.",
@@ -82,6 +84,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "Improved PDF/EPUB comparison: header/footer detection now receives page positions, and punctuation/spacing-only differences are not proposed as word corrections.",
     "PDF/EPUB comparison now skips repeated page headers and footers when matching text.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker.",
     "PWA update detection uses build-aware worker registration and a visible manual update check.",
