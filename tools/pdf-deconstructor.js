@@ -7,19 +7,19 @@ const MIN_REPEAT_RATIO = 0.18;
 // akan dianggap punya pola judul yang sama.
 function removeEdgePageNumber(value) {
   return String(value || "").trim()
-    .replace(/^(?:[ivxlcdm]{1,12}|\\d{1,4})\\s*[|:.-]?\\s+/i, "")
-    .replace(/\\s+[|:.-]?\\s*(?:[ivxlcdm]{1,12}|\\d{1,4})$/i, "")
+    .replace(/^(?:[ivxlcdm]{1,12}|\d{1,4})\s*[|:.-]?\s+/i, "")
+    .replace(/\s+[|:.-]?\s*(?:[ivxlcdm]{1,12}|\d{1,4})$/i, "")
     .trim();
 }
 
 const cleanKey = value => removeEdgePageNumber(value)
   .toLocaleLowerCase("id")
   .normalize("NFKC")
-  .replace(/[^\\p{L}]+/gu, " ")
-  .replace(/\\s+/g, " ")
+  .replace(/[^\p{L}]+/gu, " ")
+  .replace(/\s+/g, " ")
   .trim();
 
-const isPageNumber = value => /^(?:[ivxlcdm]{1,12}|\\d{1,4}|[-–—]\\s*\\d{1,4}\\s*[-–—])$/i.test(String(value || "").trim());
+const isPageNumber = value => /^(?:[ivxlcdm]{1,12}|\d{1,4}|[-–—]\s*\d{1,4}\s*[-–—])$/i.test(String(value || "").trim());
 
 export function groupTextItems(items, viewport, pageNumber) {
   const rows = [];
