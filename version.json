@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-22-pwa-version-aware-update-v1",
+  "build": "2026-12-25-pdf-extraction-hypothesis-lab-v1",
   "notes": [
+    "PDF extraction experiment: retain raw visual lines and geometry alongside normalized text; matching evaluates both line-wrap hypotheses to avoid trusting a single hasEOL signal.",
     "PWA update detection: register service worker with the current build identifier, bypass HTTP cache for worker updates, and expose a manual Check update control.",
     "Text Continuity protects correct EPUB reduplication hyphens (e.g. teman-temannya) when PDF text extraction omits the hyphen.",
     "Fix source export routing so all byte-preserving source patch modes are exported without entering XML serialization.",
@@ -46,6 +47,7 @@
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "Text Continuity PDF extraction lab: preserve raw PDF visual lines and normalized lines as parallel matching hypotheses; protect split Indonesian reduplication and compare dehyphenated line-wrap candidates.",
     "PWA update detection now uses version.json build metadata and a versioned service worker URL; users can manually check for updates without hard refresh.",
     "Preserve correct Indonesian reduplication in EPUB when PDF extraction drops its lexical hyphen; do not replace a correct EPUB form with an incorrect PDF form.",
     "Fix export routing for source-whitespace-patch and source-word-patch modes in malformed XHTML.",
@@ -81,6 +83,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "PDF extraction experiment keeps raw visual lines and normalized text for comparison; no extractor hypothesis silently overwrites the source reference.",
     "PWA update detection uses build-aware worker registration and a visible manual update check.",
     "Protect correct EPUB reduplication hyphens from incorrect PDF text extraction.",
     "Fix source-level export routing for all source patch modes.",
