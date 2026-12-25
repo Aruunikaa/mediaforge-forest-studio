@@ -18,7 +18,7 @@ test("preserves Indonesian reduplication across a PDF line wrap", () => {
 test("preserves Indonesian clitic suffixes across a PDF line wrap", () => {
   const candidates = makePdfCandidates(pdf("firman-", "Nya menjadi pedoman bagi umat manusia."));
   assert.ok(candidates.some(item => item.text.includes("firman-Nya")));
-  assert.ok(candidates.some(item => item.text.includes("firmanNya")));
+  assert.ok(!candidates.some(item => item.text.includes("firmanNya")));
 });
 
 test("does not join words across PDF page boundaries", () => {
