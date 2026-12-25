@@ -76,11 +76,11 @@ function similarity(a, b, candidate) {
 // This only excludes likely page furniture from matching candidates; it never edits PDF/EPUB text.
 const furnitureKey = value => String(value || "").toLocaleLowerCase("id")
   .normalize("NFKC")
-  .replace(/^(?:[ivxlcdm]{1,12}|\\d{1,4})\\s*[|:.-]?\\s+/i, "")
-  .replace(/\\s+[|:.-]?\\s*(?:[ivxlcdm]{1,12}|\\d{1,4})$/i, "")
-  .replace(/\\d+/g, "#")
+  .replace(/^(?:[ivxlcdm]{1,12}|\d{1,4})\s*[|:.-]?\s+/i, "")
+  .replace(/\s+[|:.-]?\s*(?:[ivxlcdm]{1,12}|\d{1,4})$/i, "")
+  .replace(/\d+/g, "#")
   .replace(/[^a-zà-öø-ÿ#]+/gi, " ")
-  .replace(/\\s+/g, " ").trim();
+  .replace(/\s+/g, " ").trim();
 
 export function detectRepeatedPdfFurniture(pdf) {
   const occurrences = new Map();
