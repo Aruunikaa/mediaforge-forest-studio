@@ -86,10 +86,13 @@ export function detectRepeatedPdfFurniture(pdf) {
   const occurrences = new Map();
   const pages = pdf.pages || [];
   for (const page of pages) {
-    for (let index = 0; index < (page.lines || []).length; index++) {
-      const line = page.lines[index];
-      const zone = line.topRatio <= 0.19 ? "header" :
-        line.bottomRatio <= 0.16 ? "footer" : "";
+    const positionedLines = page.lineMeta || page.lines || [];
+    for (let index = 0; index < positionedLines.length; index++) {
+      const line = positionedLines[index];
+      const topRatio = Number(line.topRatio);
+      const bottomRatio = Number(line.bottomRatio);
+      const zone = Number.isFinite(topRatio) && topRatio <= 0.19 ? "header" :
+        Number.isFinite(bottomRatio) && bottomRatio <= 0.16 ? "footer" : "";
       if (!zone || !line.text || line.text.length > 160) continue;
       const keyText = furnitureKey(line.text);
       if (keyText.length < 4 || /^(?:[ivxlcdm]{1,12}|#)$/i.test(keyText)) continue;
@@ -321,7 +324,7 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     const status = score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
       ? "matched" : score >= 0.50 ? "review" : "unmatched";
     const proposal = status === "matched" &&
-      proposalNorm(block.text) !== proposalNorm(best?.text || "") &&
+      compact(block.text) !== compact(best?.text || "") &&
       !shouldPreserveEpubLexicalHyphen(block.text, best?.text || "")
       ? best?.text || null : null;
     results.push({
