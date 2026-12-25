@@ -66,6 +66,18 @@ export async function readPdfReference(file, onProgress = () => {}) {
         };
       }).filter(line => line.text);
 
+      // Keep the unmodified visual line stream as a second hypothesis. The
+      // original stream may contain a line-wrap hyphen that the current EOL
+      // heuristic misses. Matching can compare both without trusting either.
+      const rawLineTexts = normalizedLines.map(line => line.text);
+      const lineGeometry = lines.map(line => ({
+        y: line.y,
+        xStart: Math.min(...line.items.map(item => item.x)),
+        xEnd: Math.max(...line.items.map(item => item.x + item.width)),
+        hasEOL: !!line.items[line.items.length - 1]?.hasEOL,
+        itemCount: line.items.length
+      }));
+
       // Rejoin PDF line-wrap hyphenation only when PDF.js explicitly marks
       // the previous visual line as ended. Preserve Indonesian clitics such
       // as "firman-" + "Nya" => "firman-Nya".
@@ -91,7 +103,13 @@ export async function readPdfReference(file, onProgress = () => {}) {
       }
       const lineTexts = normalizedLines.map(line => line.text);
       totalLines += lineTexts.length;
-      pages.push({ page: pageNo, lines: lineTexts, text: lineTexts.join("\n") });
+      pages.push({
+        page: pageNo,
+        lines: lineTexts,
+        rawLines: rawLineTexts,
+        lineGeometry,
+        text: lineTexts.join("\n")
+      });
       page.cleanup();
     }
     if (!totalItems) throw new Error("PDF tidak memiliki text layer yang bisa dibaca. PDF hasil scan membutuhkan OCR, yang belum termasuk tahap ini.");
