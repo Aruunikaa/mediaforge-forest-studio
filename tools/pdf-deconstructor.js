@@ -66,7 +66,7 @@ function detectRepeatedFurniture(pages) {
   for (const page of pages) {
     for (const line of page.lines) {
       const zone = line.topRatio <= HEADER_ZONE ? "header" : line.bottomRatio <= FOOTER_ZONE ? "footer" : "";
-      if (!zone || line.text.length > 140) continue;
+      if (!zone || line.text.length > 140 || isPageNumber(line.text)) continue;
       const key = zone + "|" + cleanKey(line.text);
       if (!occurrences.has(key)) occurrences.set(key, []);
       occurrences.get(key).push(line);
