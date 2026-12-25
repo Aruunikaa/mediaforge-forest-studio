@@ -128,11 +128,10 @@ function paragraphize(pages, removedIds) {
         if (index === 0) return line.text;
         const previousLine = current[index - 1].text;
         const softHyphen = /\u00ad$/.test(previousLine);
-        const previousToken = previousLine.replace(/[-\u00ad\u2010-\u2014]$/, "").match(/([^\s]+)$/)?.[1] || "";
+        const repeatedWord = previousLine.match(/([^\s-]+)-$/)?.[1] || "";
         const nextToken = line.text.match(/^([^\s]+)/)?.[1] || "";
-        const normalizeToken = value => value.toLocaleLowerCase("id").replace(/[^a-zà-öø-ÿ]/gi, "");
         if (softHyphen) return joined.replace(/\u00ad$/, "") + line.text;
-        if (/[-\u2010-\u2014]$/.test(previousLine) && previousToken && normalizeToken(previousToken) === normalizeToken(nextToken)) {
+        if (repeatedWord && nextToken && repeatedWord.toLocaleLowerCase("id") === nextToken.toLocaleLowerCase("id")) {
           return joined + "-" + line.text;
         }
         if (/[-\u2010-\u2014]$/.test(previousLine)) {
