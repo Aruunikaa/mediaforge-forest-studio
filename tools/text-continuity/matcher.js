@@ -84,19 +84,20 @@ function lineJoinVariants(records, limit = 32) {
     const next = records[i].text.trim();
     const previous = records[i - 1].text.trim();
     const samePage = records[i - 1].page === records[i].page;
-    const splitHyphen = samePage &&
-      /[-\u00ad\u2010-\u2015]$/.test(previous) &&
-      /^[a-zà-öø-ÿ]/u.test(next);
+    const hasLineEndHyphen = /[-\u00ad\u2010-\u2015]$/.test(previous);
+    const cliticSuffix = /^(?:Nya|Mu|Ku)(?:[.,;:!?)]*)$/.test(next);
+    const splitHyphen = samePage && hasLineEndHyphen &&
+      (/^[a-zà-öø-ÿ]/u.test(next) || cliticSuffix);
     if (!splitHyphen) {
       variants = variants.map(value => value + " " + next);
       continue;
     }
     const expanded = [];
     for (const value of variants) {
-      // Keep the hyphen as a lexical candidate, or remove it as a line-wrap
-      // marker. The entire candidate window is scored against the EPUB block.
+      // Indonesian clitic suffixes retain their lexical hyphen. Other lowercase
+      // continuations get both lexical and dehyphenated paragraph hypotheses.
       expanded.push(value + next);
-      expanded.push(value.slice(0, -1) + next);
+      if (!cliticSuffix) expanded.push(value.slice(0, -1) + next);
     }
     variants = [...new Set(expanded)].slice(0, limit);
   }
