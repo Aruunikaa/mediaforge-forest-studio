@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makePdfCandidates, shouldPreserveEpubLexicalHyphen } from "./matcher.js";
+import { makePdfCandidates, shouldPreserveEpubLexicalHyphen, detectRepeatedPdfFurniture } from "./matcher.js";
 
 const pdf = (...lines) => ({ pages: [{ page: 1, lines }] });
 
@@ -41,4 +41,40 @@ test("keeps exact reduplication hyphens when PDF omits them", () => {
 
 test("does not protect ordinary lexical hyphen differences as reduplication", () => {
   assert.equal(shouldPreserveEpubLexicalHyphen("non-fiksi populer.", "nonfiksi populer."), false);
+});
+
+test("detects recurring headers with changing Roman page numbers", () => {
+  const pages = Array.from({ length: 8 }, (_, index) => ({
+    page: index + 1,
+    lines: [
+      { text: index % 2 ? `lxx${index + 1} Desain Jiwa` : `Desain Jiwa lxx${index + 1}`, topRatio: 0.08, bottomRatio: 0.92 },
+      { text: `Isi paragraf halaman ${index + 1} berisi pembahasan yang cukup panjang untuk dicocokkan.`, topRatio: 0.32, bottomRatio: 0.68 }
+    ]
+  }));
+  const detected = detectRepeatedPdfFurniture({ pages });
+  assert.equal(detected.length, 1);
+  assert.equal(detected[0].count, 8);
+  const candidates = makePdfCandidates({ pages });
+  assert.ok(candidates.every(item => !item.text.includes("Desain Jiwa")));
+  assert.ok(candidates.some(item => item.text.includes("Isi paragraf halaman 1")));
+});
+
+test("does not filter repeated body text outside page edges", () => {
+  const pages = Array.from({ length: 6 }, (_, index) => ({
+    page: index + 1,
+    lines: [
+      { text: "Kalimat isi buku yang kebetulan berulang pada setiap halaman.", topRatio: 0.35, bottomRatio: 0.65 }
+    ]
+  }));
+  assert.equal(detectRepeatedPdfFurniture({ pages }).length, 0);
+  assert.ok(makePdfCandidates({ pages }).length > 0);
+});
+
+test("does not classify a one-off chapter heading as recurring page furniture", () => {
+  const pages = [
+    { page: 1, lines: [{ text: "Bab Pertama", topRatio: 0.08, bottomRatio: 0.92 }] },
+    { page: 2, lines: [{ text: "Bab Kedua", topRatio: 0.08, bottomRatio: 0.92 }] },
+    { page: 3, lines: [{ text: "Bab Ketiga", topRatio: 0.08, bottomRatio: 0.92 }] }
+  ];
+  assert.equal(detectRepeatedPdfFurniture({ pages }).length, 0);
 });
