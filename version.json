@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-22-pwa-version-aware-update-v1",
+  "build": "2026-12-25-pdf-deconstructor-v1",
   "notes": [
+    "Added PDF Deconstructor V1: local PDF.js text extraction with page coordinates, repeated header/footer and page-number detection, paragraph preview, selectable removal candidates, Clean TXT export, and source-map JSON.",
     "PWA update detection: register service worker with the current build identifier, bypass HTTP cache for worker updates, and expose a manual Check update control.",
     "Text Continuity protects correct EPUB reduplication hyphens (e.g. teman-temannya) when PDF text extraction omits the hyphen.",
     "Fix source export routing so all byte-preserving source patch modes are exported without entering XML serialization.",
@@ -46,6 +47,7 @@
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "PDF Deconstructor V1: extract selectable PDF text with coordinates, detect repeated page furniture and edge page numbers, preview reconstructed body text, and export a source map.",
     "PWA update detection now uses version.json build metadata and a versioned service worker URL; users can manually check for updates without hard refresh.",
     "Preserve correct Indonesian reduplication in EPUB when PDF extraction drops its lexical hyphen; do not replace a correct EPUB form with an incorrect PDF form.",
     "Fix export routing for source-whitespace-patch and source-word-patch modes in malformed XHTML.",
@@ -81,6 +83,7 @@
     "Version-only update test release: v0.8.5."
   ],
   "releaseNotes": [
+    "PDF Deconstructor V1 adds local page-aware text extraction, reviewable header/footer/page-number detections, and clean text/source-map exports.",
     "PWA update detection uses build-aware worker registration and a visible manual update check.",
     "Protect correct EPUB reduplication hyphens from incorrect PDF text extraction.",
     "Fix source-level export routing for all source patch modes.",
