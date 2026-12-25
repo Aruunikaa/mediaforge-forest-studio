@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $=s=>document.querySelector(s), content=$('#content');
-const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],textcontinuity:['Text Continuity Repair','Compare PDF reference text with EPUB content before making safe repairs.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
+const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],textcontinuity:['Text Continuity Repair','Compare PDF reference text with EPUB content before making safe repairs.'],pdfdeconstructor:['PDF Deconstructor','Extract, clean, and reconstruct PDF body text with source traceability.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)};
 function go(id){document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('#heading').textContent=titles[id][0];$('#lede').textContent=titles[id][1];render[id]();enhanceFileInputs();}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));
@@ -11,7 +11,7 @@ const enhanceFileInputs=()=>{content.querySelectorAll('input[type=file]').forEac
 const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 const render={};
 render.home=()=>{content.innerHTML=`<div class="hero"><h2>Make the work flow.</h2><p>MediaForge is moving to a local-first web app. Your documents stay on your device. No AI processing and no document uploads.</p></div><div class="grid">
-${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['rotate','↻','Image Rotator','Rotate image batches'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates'],['toc','☷','TOC Manager','Edit EPUB navigation and table of contents'],['epubqc','✓','EPUB QC Checker','Validate with official EPUBCheck 5.3.0'],['pdfcapture','▦','PDF Table Capture','Capture tables with selectable PDF text'],['textcontinuity','⇄','Text Continuity Repair','Compare PDF reference and EPUB text']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
+${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['rotate','↻','Image Rotator','Rotate image batches'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates'],['toc','☷','TOC Manager','Edit EPUB navigation and table of contents'],['epubqc','✓','EPUB QC Checker','Validate with official EPUBCheck 5.3.0'],['pdfcapture','▦','PDF Table Capture','Capture tables with selectable PDF text'],['textcontinuity','⇄','Text Continuity Repair','Compare PDF reference and EPUB text'],['pdfdeconstructor','▤','PDF Deconstructor','Remove page furniture and reconstruct body text']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
 // Smart Regex: local port of the desktop HTML pattern analyzer.
 function splitRegexSamples(source){
  const lines=source.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -1102,6 +1102,64 @@ render.pdfcapture=async()=>{
 };
 
 
+render.pdfdeconstructor=()=>{
+content.innerHTML=`<section class="panel">
+ <div class="panel-head"><div><h2>PDF Deconstructor</h2><p>Bongkar PDF menjadi teks isi buku. PDF asli tidak diubah dan semua teks tetap punya jejak halaman serta posisi sumber.</p></div></div>
+ <label class="field"><span>File PDF</span><input class="input" id="pdxFile" type="file" accept=".pdf,application/pdf"><small class="hint">Versi ini membutuhkan PDF dengan teks yang bisa dipilih. OCR untuk PDF scan belum tersedia.</small></label>
+ <div class="row"><button class="btn primary" id="pdxAnalyze">Bongkar PDF</button><button class="btn" id="pdxReset">Reset</button><span class="hint" id="pdxStatus">Pilih PDF untuk memulai.</span></div>
+ <div id="pdxStats" class="grid" style="margin-top:16px;display:none"></div>
+</section>
+<section class="panel" id="pdxReview" style="display:none">
+ <div class="panel-head"><div><h3>Elemen yang terdeteksi</h3><p class="hint">Centang elemen yang ingin dikeluarkan dari teks isi. Periksa dulu, karena judul yang berulang belum tentu header.</p></div></div>
+ <div id="pdxDetections" class="pdx-detections"></div>
+ <div class="row" style="margin-top:14px"><button class="btn" id="pdxRefresh">Perbarui preview</button><button class="btn primary" id="pdxDownloadTxt">Ekspor Clean TXT</button><button class="btn" id="pdxDownloadJson">Ekspor Source Map JSON</button></div>
+</section>
+<section class="panel" id="pdxPreviewPanel" style="display:none">
+ <div class="panel-head"><div><h3>Clean Text Preview</h3><p class="hint">Teks yang tersisa setelah elemen terpilih dikeluarkan. Baris dengan tanda hubung di ujung baris tetap ditandai untuk pemeriksaan, tidak diputuskan diam-diam.</p></div></div>
+ <div id="pdxWarnings" class="pdx-warnings"></div>
+ <pre class="result pdx-output" id="pdxOutput"></pre>
+</section>`;
+let result=null;
+const selectedExcluded=()=>[...content.querySelectorAll('[data-pdx-id]:not(:checked)')].map(input=>input.dataset.pdxId);
+const refresh=async()=>{
+ if(!result)return;
+ const {buildCleanText}=await import('./tools/pdf-deconstructor.js');
+ const excluded=selectedExcluded();
+ $('#pdxOutput').textContent=buildCleanText(result,excluded);
+ const warnings=result.paragraphs.flatMap(p=>p.hyphenReview.map(h=>({page:p.page,...h})));
+ $('#pdxWarnings').innerHTML=warnings.length?'<b>Perlu ditinjau: pemenggalan tanda hubung</b>'+warnings.slice(0,30).map(w=>`<p>Halaman ${w.page}: <code>${esc(w.before)} | ${esc(w.after)}</code><br><small>Alternatif gabung: ${esc(w.join)}</small></p>`).join(''):'Tidak ada kandidat pemenggalan tanda hubung yang terdeteksi.';
+};
+$('#pdxAnalyze').onclick=async()=>{
+ const file=$('#pdxFile').files[0];if(!file){toast('Pilih file PDF dulu.');return;}
+ const button=$('#pdxAnalyze');button.disabled=true;$('#pdxStatus').textContent='Mengekstrak teks dan posisi halaman...';
+ try{
+  const {analyzePdfFile}=await import('./tools/pdf-deconstructor.js');
+  result=await analyzePdfFile(file,p=>$('#pdxStatus').textContent=`Membaca halaman ${p.current}/${p.total}...`);
+  $('#pdxStats').style.display='grid';
+  $('#pdxStats').innerHTML=[
+   [result.pageCount,'Halaman'],[result.lineCount,'Baris teks'],[result.detections.length,'Kandidat elemen non-isi'],[result.paragraphs.length,'Paragraf hasil rekonstruksi']
+  ].map(([n,label])=>`<div class="metric"><b>${n}</b><small>${label}</small></div>`).join('');
+  $('#pdxDetections').innerHTML=result.detections.length?result.detections.map(item=>`<label class="pdx-detection"><input type="checkbox" data-pdx-id="${esc(item.id)}" checked><span><b>${esc(item.type==='header'?'Header berulang':item.type==='footer'?'Footer berulang':'Nomor halaman')}</b><br>${esc(item.text)}<small>${item.count}/${item.pageCount} halaman · keyakinan heuristik ${Math.round(item.confidence*100)}%<br>${esc(item.reason)}</small></span></label>`).join(''):'<p class="hint">Tidak ada header/footer berulang atau nomor halaman yang terdeteksi otomatis. Pemeriksaan manual tetap diperlukan.</p>';
+  $('#pdxReview').style.display='block';$('#pdxPreviewPanel').style.display='block';
+  await refresh();$('#pdxStatus').textContent='Ekstraksi selesai. Periksa kandidat sebelum ekspor.';
+  toast('PDF berhasil dibongkar.');
+ }catch(e){console.error(e);$('#pdxStatus').textContent='Gagal: '+e.message;toast('PDF gagal diproses: '+e.message);}
+ finally{button.disabled=false;}
+};
+$('#pdxRefresh').onclick=refresh;
+$('#pdxDetections').addEventListener('change',refresh);
+$('#pdxDownloadTxt').onclick=async()=>{
+ if(!result)return;const {buildCleanText}=await import('./tools/pdf-deconstructor.js');
+ const blob=new Blob([buildCleanText(result,selectedExcluded())],{type:'text/plain;charset=utf-8'});
+ download(blob,(($('#pdxFile').files[0]?.name||'document').replace(/\.pdf$/i,''))+'_clean.txt');
+};
+$('#pdxDownloadJson').onclick=async()=>{
+ if(!result)return;const {buildSourceMap}=await import('./tools/pdf-deconstructor.js');
+ const json=buildSourceMap(result,selectedExcluded());
+ download(new Blob([JSON.stringify(json,null,2)],{type:'application/json'}),(($('#pdxFile').files[0]?.name||'document').replace(/\.pdf$/i,''))+'_source-map.json');
+};
+$('#pdxReset').onclick=()=>{result=null;$('#pdxFile').value='';$('#pdxStats').style.display='none';$('#pdxReview').style.display='none';$('#pdxPreviewPanel').style.display='none';$('#pdxStatus').textContent='Pilih PDF untuk memulai.';};
+};
 render.textcontinuity=()=>{
 content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>Text Continuity Repair</h2><p>Samakan teks EPUB dengan PDF. PDF menjadi referensi isi, bukan pemenggalan baris.</p></div></div>

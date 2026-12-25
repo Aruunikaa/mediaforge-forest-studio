@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "tools/text-continuity/**"
+      - "tools/pdf-deconstructor*"
       - "app.js"
       - "version.json"
       - ".github/workflows/text-continuity-repair-checks.yml"
@@ -28,12 +29,16 @@ jobs:
           node-version: 20
       - name: Check Text Continuity JavaScript syntax
         run: |
+          node --check tools/pdf-deconstructor.js
+          node --check tools/pdf-deconstructor.test.js
           node --check tools/text-continuity/readers.js
           node --check tools/text-continuity/matcher.js
           node --check tools/text-continuity/repair.js
           node --check tools/text-continuity/repair.test.js
           node --check tools/text-continuity/matcher.test.js
           node --check app.js
+      - name: Test PDF Deconstructor detection and source traceability
+        run: node --test tools/pdf-deconstructor.test.js
       - name: Test byte-preserving source word patches
         run: node --test tools/text-continuity/repair.test.js
       - name: Test PDF line-wrap and reduplication handling
