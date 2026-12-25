@@ -95,7 +95,7 @@ export async function readPdfReference(file, onProgress = () => {}) {
       }
       const lineTexts = normalizedLines.map(line => line.text);
       totalLines += lineTexts.length;
-      pages.push({ page: pageNo, lines: lineTexts, text: lineTexts.join("\n") });
+      pages.push({ page: pageNo, lines: lineTexts, lineMeta: normalizedLines.map(({ text, topRatio, bottomRatio }) => ({ text, topRatio, bottomRatio })), text: lineTexts.join("\n") });
       page.cleanup();
     }
     if (!totalItems) throw new Error("PDF tidak memiliki text layer yang bisa dibaca. PDF hasil scan membutuhkan OCR, yang belum termasuk tahap ini.");
