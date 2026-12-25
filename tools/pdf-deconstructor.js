@@ -185,7 +185,7 @@ export function buildSourceMap(result, excludedIds = []) {
     schema: "mediaforge-pdf-deconstructor-v1",
     pageCount: result.pageCount,
     removedElements: removed,
-    paragraphs: result.paragraphs.filter(paragraph => !paragraph.lineIds.some(id => removedLineIds.has(id))),
+    paragraphs: paragraphize(result._pages, removedLineIds),
     sourceLines: result._pages.flatMap(page => page.lines).map(line => ({
       id: line.id, page: line.page, line: line.line, text: line.text,
       x: Math.round(line.x * 100) / 100, y: Math.round(line.y * 100) / 100,
