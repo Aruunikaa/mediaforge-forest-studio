@@ -264,7 +264,27 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
       if (pool.length > 520) pool.length = 520;
     }
     let best = null, bestRaw = 0, bestAdjusted = 0;
-    for (const candidate of pool) {
+
+    // First look for an exact paragraph-level surface match. This must outrank
+    // fuzzy candidates: a correct EPUB paragraph should never be sent to review
+    // merely because a longer overlapping PDF window scored slightly higher.
+    const exactPool = candidates.filter(candidate =>
+      proposalNorm(candidate.text) === proposalNorm(block.text)
+    );
+    const exactBest = exactPool
+      .map(candidate => ({
+        candidate,
+        adjusted: 1 - locationPenalty(candidate, cursor, candidates.length)
+      }))
+      .sort((a, b) => b.adjusted - a.adjusted)[0];
+
+    if (exactBest) {
+      best = exactBest.candidate;
+      bestRaw = 1;
+      bestAdjusted = exactBest.adjusted;
+    }
+
+    for (const candidate of (exactBest ? [] : pool)) {
       const raw = similarity(block.text, candidate.text, candidate);
       if (raw < 0.24) continue;
       const penalty = locationPenalty(candidate, cursor, candidates.length);
@@ -292,11 +312,17 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
       contextScore = ctx.length ? ctx.reduce((a, b) => a + b, 0) / ctx.length : 0;
     }
     // Position-aware score remains transparent in the UI as the confidence score.
-    const score = best ? Math.max(0, Math.min(1, bestAdjusted * (0.94 + 0.06 * contextScore))) : 0;
-    const classification = classify(block.text, best?.text || "", score, contextScore);
-    const status = score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
-      ? "matched" : score >= 0.50 ? "review" : "unmatched";
-    const proposal = status === "matched" &&
+    const exactParagraphMatch = !!best &&
+      proposalNorm(block.text) === proposalNorm(best.text);
+    const score = exactParagraphMatch ? 1 :
+      best ? Math.max(0, Math.min(1, bestAdjusted * (0.94 + 0.06 * contextScore))) : 0;
+    const classification = exactParagraphMatch
+      ? { type: "Sudah cocok", detail: "Teks paragraf EPUB cocok dengan urutan teks PDF setelah normalisasi spasi dan karakter kutip. Tidak ada perubahan yang diperlukan." }
+      : classify(block.text, best?.text || "", score, contextScore);
+    const status = exactParagraphMatch ? "matched" :
+      score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
+        ? "matched" : score >= 0.50 ? "review" : "unmatched";
+    const proposal = !exactParagraphMatch && status === "matched" &&
       proposalNorm(block.text) !== proposalNorm(best?.text || "") &&
       !shouldPreserveEpubLexicalHyphen(block.text, best?.text || "")
       ? best?.text || null : null;
