@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makePdfCandidates, shouldPreserveEpubLexicalHyphen, detectRepeatedPdfFurniture } from "./matcher.js";
+import { makePdfCandidates, shouldPreserveEpubLexicalHyphen, detectRepeatedPdfFurniture, matchPdfToEpub } from "./matcher.js";
 
 const pdf = (...lines) => ({ pages: [{ page: 1, lines }] });
 
@@ -77,4 +77,33 @@ test("does not classify a one-off chapter heading as recurring page furniture", 
     { page: 3, lines: [{ text: "Bab Ketiga", topRatio: 0.08, bottomRatio: 0.92 }] }
   ];
   assert.equal(detectRepeatedPdfFurniture({ pages }).length, 0);
+});
+
+test("detects recurring headers from the real reader shape: string lines plus lineMeta", () => {
+  const pages = Array.from({ length: 8 }, (_, index) => {
+    const header = index % 2 ? `lxx${index + 1} Desain Jiwa` : `Desain Jiwa lxx${index + 1}`;
+    const body = `Isi paragraf halaman ${index + 1} berisi pembahasan yang cukup panjang untuk dicocokkan.`;
+    return {
+      page: index + 1,
+      lines: [header, body],
+      lineMeta: [
+        { text: header, topRatio: 0.08, bottomRatio: 0.92 },
+        { text: body, topRatio: 0.32, bottomRatio: 0.68 }
+      ]
+    };
+  });
+  const detected = detectRepeatedPdfFurniture({ pages });
+  assert.equal(detected.length, 1);
+  assert.equal(detected[0].count, 8);
+  const candidates = makePdfCandidates({ pages });
+  assert.ok(candidates.every(item => !item.text.includes("Desain Jiwa")));
+  assert.ok(candidates.some(item => item.text.includes("Isi paragraf halaman 1")));
+});
+
+test("does not propose a word correction for punctuation or whitespace-only differences", async () => {
+  const body = "St. Paulus pelindung jiwa dalam salam de colores menyatakan bahwa ia telah menemukan rahasia mendapatkan sukacita dalam segala keadaan.";
+  const pdf = { pages: [{ page: 1, lines: [body] }] };
+  const epub = { paragraphs: [{ id: "p1", blockIndex: 0, text: body.replace("St. Paulus", "St. Paulus,").replace("dalam salam", "dalam  salam") }] };
+  const result = await matchPdfToEpub(pdf, epub);
+  assert.equal(result.results[0].proposal, null);
 });
