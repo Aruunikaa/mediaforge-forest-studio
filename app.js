@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $=s=>document.querySelector(s), content=$('#content');
-const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],epubqc:['EPUB QC Checker','Validate EPUB files with the official EPUBCheck 5.3.0 engine on this device.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],textcontinuity:['Text Continuity Repair','Compare PDF reference text with EPUB content before making safe repairs.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],rotate:['Image Rotator','Rotate images without overwriting originals.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.'],toc:['TOC Manager','Edit and rebuild EPUB navigation locally.']};
+const titles={home:['Dashboard','Private tools for EPUB production.'],regex:['Smart Regex','Test and replace HTML patterns locally.'],pdfcapture:['PDF Table Capture','Detect and capture tables containing selectable PDF text.'],textcontinuity:['Text Continuity Repair','Compare PDF reference text with EPUB content before making safe repairs.'],poetry:['Poetry Line Restorer','Restore poem line breaks by comparing a source PDF and converted EPUB.'],cmyk:['CMYK to RGB','Convert image files for screen workflows.'],footnotes:['Footnote Manager','Inspect and manage footnote candidates inside EPUB files.']};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)};
 function go(id){document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('#heading').textContent=titles[id][0];$('#lede').textContent=titles[id][1];render[id]();enhanceFileInputs();}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));
@@ -11,7 +11,7 @@ const enhanceFileInputs=()=>{content.querySelectorAll('input[type=file]').forEac
 const download=(blob,name)=>{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 const render={};
 render.home=()=>{content.innerHTML=`<div class="hero"><h2>Make the work flow.</h2><p>MediaForge is moving to a local-first web app. Your documents stay on your device. No AI processing and no document uploads.</p></div><div class="grid">
-${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['rotate','↻','Image Rotator','Rotate image batches'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates'],['toc','☷','TOC Manager','Edit EPUB navigation and table of contents'],['epubqc','✓','EPUB QC Checker','Validate with official EPUBCheck 5.3.0'],['pdfcapture','▦','PDF Table Capture','Capture tables with selectable PDF text'],['textcontinuity','⇄','Text Continuity Repair','Compare PDF reference and EPUB text']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
+${[['regex','⌘','Smart Regex','Test regex patterns and replacements'],['poetry','≋','Poetry Line Restorer','PDF and EPUB line alignment'],['cmyk','◉','CMYK to RGB','Convert images for screen use'],['footnotes','▤','Footnote Manager','Scan EPUB footnote candidates'],['pdfcapture','▦','PDF Table Capture','Capture tables with selectable PDF text'],['textcontinuity','⇄','Text Continuity Repair','Compare PDF reference and EPUB text']].map(x=>`<button class="feature" data-go="${x[0]}"><span>${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div><section class="panel" style="margin-top:18px"><h2>Privacy status</h2><div class="row"><div class="metric"><b>0</b><small>AI requests</small></div><div class="metric"><b>0</b><small>Document uploads</small></div><div class="metric"><b>Local</b><small>Processing model</small></div></div><p class="hint">Local-first migration build. Poetry Line Restorer and Footnote Manager now have browser-side EPUB/PDF engines; validate outputs with EPUBCheck and real books before production.</p></section>`;content.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));};
 // Smart Regex: local port of the desktop HTML pattern analyzer.
 function splitRegexSamples(source){
  const lines=source.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -200,7 +200,7 @@ $('#process').onclick=async()=>{
  else toast(`Preview ready for ${done} image(s).`);
 };
 }
-render.cmyk=()=>imageTool('cmyk');render.rotate=()=>imageTool('rotate');
+render.cmyk=()=>imageTool('cmyk');
 render.poetry=()=>{
 content.innerHTML=`<section class="panel"><h2>Restore poem line breaks</h2><p class="hint">Pair the original PDF with its converted EPUB. PDF extraction and EPUB editing run locally in this browser. The source files are never uploaded or overwritten.</p>
 <label class="field"><span>Original PDF</span><input class="input" type="file" id="pdf" accept=".pdf,application/pdf"></label>
@@ -348,42 +348,6 @@ $('#restorePoetry').onclick=async()=>{
  }catch(e){toast('Export failed: '+e.message);$('#poetryStatus').textContent=e.message;console.error(e);}
 };
 };
-render.toc=()=>{
- content.innerHTML=`<section class="panel"><h2>TOC Manager</h2><p class="hint">Baca daftar isi EPUB, ubah judul dan urutan, atau buat daftar isi dari heading H1–H3. Semua diproses di browser; file asli tidak ditimpa.</p><label class="field"><span>EPUB file</span><input class="input" id="tocbook" type="file" accept=".epub,application/epub+zip"></label><div class="row"><button class="btn primary" id="tocload">Load EPUB & inspect TOC</button><span class="hint" id="tocstatus"></span></div></section><section class="panel" id="tocworkspace" hidden><div class="row" style="justify-content:space-between"><div><h2>Navigation entries</h2><p class="hint" id="tocsummary">0 entries</p></div><div class="row"><button class="btn" id="tocbuild">Build from headings</button><button class="btn" id="tocadd">Add entry</button></div></div><div class="warning" style="margin:12px 0">Perubahan baru masuk ke EPUB setelah tombol Export. Periksa tautan hasilnya di e-reader dan jalankan EPUBCheck sebelum dipakai untuk produksi.</div><div id="tocrows"></div><div class="row" style="margin-top:16px"><button class="btn primary" id="tocexport">Export edited EPUB</button><button class="btn" id="tocreset">Reload original TOC</button></div><p class="hint" id="tocresult"></p></section>`;
- let archive=null,opfPath='',navPath='',ncxPath='',spine=[],entries=[],opfDoc=null;
- const status=m=>$('#tocstatus').textContent=m;
- const parse=raw=>new DOMParser().parseFromString(raw,'application/xml');
- const local=e=>e.localName||e.nodeName.split(':').pop();
- const pathJoin=(base,href)=>{const clean=href.split('#')[0].split('?')[0];let stack=(base?base.split('/'):[]);for(const part of clean.split('/')){if(!part||part==='.')continue;if(part==='..')stack.pop();else stack.push(part);}return stack.join('/');};
- const rel=(from,to)=>{const a=from.split('/');a.pop();const b=to.split('/');while(a.length&&b.length&&a[0]===b[0]){a.shift();b.shift();}return [...a.map(()=> '..'),...b].join('/')||to.split('/').pop();};
- const getText=e=>(e?.textContent||'').replace(/\s+/g,' ').trim();
- const safeTitle=(node,href)=>getText(node)||decodeURIComponent(href.split('/').pop()||href);
- const findManifest=()=>[...opfDoc.getElementsByTagNameNS('*','item')];
- async function load(){
-  const f=$('#tocbook').files[0];if(!f){toast('Pilih file EPUB dulu.');return;}
-  try{status('Reading EPUB locally…');archive=await JSZip.loadAsync(f);const c= parse(await archive.file('META-INF/container.xml').async('string'));opfPath=c.getElementsByTagNameNS('*','rootfile')[0]?.getAttribute('full-path');if(!opfPath||!archive.file(opfPath))throw Error('OPF package tidak ditemukan.');opfDoc=parse(await archive.file(opfPath).async('string'));if(opfDoc.querySelector('parsererror'))throw Error('OPF tidak valid.');const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';const manifest=findManifest();const navItem=manifest.find(x=>(x.getAttribute('properties')||'').split(/\s+/).includes('nav'))||manifest.find(x=>/nav\.x?html?$/i.test(x.getAttribute('href')||''));navPath=navItem?pathJoin(base,navItem.getAttribute('href')):'';const ncxItem=manifest.find(x=>x.getAttribute('media-type')==='application/x-dtbncx+xml');ncxPath=ncxItem?pathJoin(base,ncxItem.getAttribute('href')):'';
-   const idMap={};manifest.forEach(x=>idMap[x.getAttribute('id')]=pathJoin(base,x.getAttribute('href')));spine=[...opfDoc.getElementsByTagNameNS('*','itemref')].map(x=>idMap[x.getAttribute('idref')]).filter(x=>x&&archive.file(x));
-   entries=[];if(navPath&&archive.file(navPath)){const nd=parse(await archive.file(navPath).async('string'));const nav=[...nd.getElementsByTagNameNS('*','nav')].find(n=>(n.getAttributeNS('http://www.idpf.org/2007/ops','type')||n.getAttribute('epub:type')||'').split(/\s+/).includes('toc'))||nd.getElementsByTagNameNS('*','nav')[0];const ol=nav?.getElementsByTagNameNS('*','ol')[0];if(ol){const walk=(list,depth=0)=>{for(const li of [...list.children].filter(x=>local(x)==='li')){const a=[...li.children].find(x=>local(x)==='a'||local(x)==='span');if(a){const href=a.getAttribute('href')||'';entries.push({label:safeTitle(a,href),href,depth});}const child=[...li.children].find(x=>local(x)==='ol');if(child)walk(child,depth+1);}};walk(ol);}}
-   if(!entries.length&&ncxPath&&archive.file(ncxPath)){const xd=parse(await archive.file(ncxPath).async('string'));[...xd.getElementsByTagNameNS('*','navPoint')].forEach(np=>{const a=np.getElementsByTagNameNS('*','content')[0],t=np.getElementsByTagNameNS('*','text')[0];if(a)entries.push({label:getText(t),href:a.getAttribute('src')||'',depth:Math.max(0,(Number(np.getAttribute('playOrder'))||1)-1)*0});});}
-   renderRows();$('#tocworkspace').hidden=false;status('Loaded');toast('EPUB loaded.');
-  }catch(e){status('Load failed');toast('TOC load failed: '+e.message);console.error(e);}
- }
- function renderRows(){const host=$('#tocrows');$('#tocsummary').textContent=`${entries.length} entries · ${spine.length} spine documents · ${navPath?'EPUB 3 nav found':'nav.xhtml will be created'}`;host.innerHTML=entries.map((e,i)=>`<div class="toc-row" data-i="${i}" style="display:grid;grid-template-columns: minmax(180px,1fr) minmax(150px,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)"><input class="input" data-label="${i}" value="${esc(e.label)}" aria-label="TOC title ${i+1}"><input class="input" data-href="${i}" value="${esc(e.href)}" aria-label="TOC href ${i+1}"><div class="row"><button class="btn" data-up="${i}" title="Move up">↑</button><button class="btn" data-down="${i}" title="Move down">↓</button><button class="btn" data-del="${i}" title="Remove">×</button></div></div>`).join('')||'<p class="hint">TOC masih kosong. Klik Build from headings atau Add entry.</p>';
-  host.querySelectorAll('[data-label]').forEach(x=>x.onchange=()=>entries[+x.dataset.label].label=x.value.trim());host.querySelectorAll('[data-href]').forEach(x=>x.onchange=()=>entries[+x.dataset.href].href=x.value.trim());host.querySelectorAll('[data-up]').forEach(x=>x.onclick=()=>move(+x.dataset.up,-1));host.querySelectorAll('[data-down]').forEach(x=>x.onclick=()=>move(+x.dataset.down,1));host.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{entries.splice(+x.dataset.del,1);renderRows();});
- }
- function move(i,d){const j=i+d;if(j<0||j>=entries.length)return;[entries[i],entries[j]]=[entries[j],entries[i]];renderRows();}
- async function build(){try{if(!archive)throw Error('Load EPUB first.');const generated=[];let count=0;for(const file of spine){const doc=parse(await archive.file(file).async('string'));if(doc.querySelector('parsererror'))continue;for(const h of [...doc.querySelectorAll('h1,h2,h3')]){const label=getText(h);if(!label)continue;if(!h.id){h.setAttribute('id',`mf-toc-${++count}`);archive.file(file,'<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));}const href=(navPath?rel(navPath,file):rel(opfPath,file))+'#'+encodeURIComponent(h.id);generated.push({label,href,depth:Math.max(0,Number(h.tagName.slice(1))-1)});}}
-  if(!generated.length)throw Error('Tidak ada heading H1, H2, atau H3 di dokumen spine.');entries=generated;renderRows();$('#tocresult').textContent=`Generated ${entries.length} entries from document headings. Review titles and links before export.`;toast('TOC generated from headings.');}catch(e){toast(e.message);}}
- function add(){entries.push({label:'New section',href:spine.length?(navPath?rel(navPath,spine[0]):rel(opfPath,spine[0])):'',depth:0});renderRows();}
- function buildNav(){const navDoc=document.implementation.createDocument('http://www.w3.org/1999/xhtml','html',null),html=navDoc.documentElement;html.setAttribute('xmlns:epub','http://www.idpf.org/2007/ops');const head=navDoc.createElementNS(html.namespaceURI,'head'),title=navDoc.createElementNS(html.namespaceURI,'title');title.textContent='Table of Contents';head.appendChild(title);const body=navDoc.createElementNS(html.namespaceURI,'body'),nav=navDoc.createElementNS(html.namespaceURI,'nav');nav.setAttributeNS('http://www.idpf.org/2007/ops','epub:type','toc');nav.setAttribute('id','toc');const h=navDoc.createElementNS(html.namespaceURI,'h1');h.textContent='Table of Contents';nav.appendChild(h);const rootOl=navDoc.createElementNS(html.namespaceURI,'ol');nav.appendChild(rootOl);const stack=[rootOl];let lastDepth=0;entries.forEach((e,i)=>{const depth=Math.max(0,Math.min(5,Number(e.depth)||0));while(stack.length>depth+1)stack.pop();while(stack.length<depth+1){const parent=stack[stack.length-1].lastElementChild||stack[stack.length-1].appendChild(navDoc.createElementNS(html.namespaceURI,'li'));const nested=navDoc.createElementNS(html.namespaceURI,'ol');parent.appendChild(nested);stack.push(nested);}const li=navDoc.createElementNS(html.namespaceURI,'li'),a=navDoc.createElementNS(html.namespaceURI,'a');a.setAttribute('href',e.href||'#');a.textContent=e.label||`Section ${i+1}`;li.appendChild(a);stack[stack.length-1].appendChild(li);lastDepth=depth;});body.appendChild(nav);html.append(head,body);return '<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(navDoc);}
- async function exportBook(){try{if(!archive)throw Error('Load EPUB first.');if(!entries.length)throw Error('TOC cannot be empty.');for(const e of entries){if(!e.label||!e.href)throw Error('Every entry needs a title and href.');const target=decodeURIComponent(e.href.split('#')[0]);const base=navPath||opfPath;const path=pathJoin(base.includes('/')?base.slice(0,base.lastIndexOf('/')):'',target);if(!archive.file(path))throw Error(`Target file not found: ${e.href}`);}
-  const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';if(!navPath){navPath=base+'nav.xhtml';let id='mf-nav';while([...opfDoc.getElementsByTagNameNS('*','item')].some(x=>x.getAttribute('id')===id))id+='x';const item=opfDoc.createElementNS(opfDoc.documentElement.namespaceURI,'item');item.setAttribute('id',id);item.setAttribute('href',navPath.slice(base.length));item.setAttribute('media-type','application/xhtml+xml');item.setAttribute('properties','nav');opfDoc.getElementsByTagNameNS('*','manifest')[0].appendChild(item);}
-  archive.file(navPath,buildNav());archive.file(opfPath,'<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(opfDoc));
-  if(ncxPath&&archive.file(ncxPath)){const xd=parse(await archive.file(ncxPath).async('string'));const ns=xd.documentElement.namespaceURI||'http://www.daisy.org/z3986/2005/ncx/';const old=xd.getElementsByTagNameNS('*','navMap')[0];if(old){while(old.firstChild)old.removeChild(old.firstChild);entries.forEach((e,i)=>{const np=xd.createElementNS(ns,'navPoint');np.setAttribute('id',`mf-nav-${i+1}`);np.setAttribute('playOrder',String(i+1));const label=xd.createElementNS(ns,'navLabel'),text=xd.createElementNS(ns,'text'),c=xd.createElementNS(ns,'content');text.textContent=e.label;label.appendChild(text);c.setAttribute('src',e.href);np.append(label,c);old.appendChild(np);});archive.file(ncxPath,'<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(xd));}}
-  const mime=await archive.file('mimetype').async('string'),out=new JSZip();out.file('mimetype',mime,{compression:'STORE',createFolders:false});for(const name of Object.keys(archive.files)){if(name==='mimetype'||archive.files[name].dir)continue;out.file(name,await archive.file(name).async('uint8array'),{createFolders:false,compression:'DEFLATE'});}const blob=await out.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});download(blob,$('#tocbook').files[0].name.replace(/\.epub$/i,'')+'_toc-edited.epub');$('#tocresult').textContent=`Exported ${entries.length} TOC entries. Original EPUB unchanged.`;toast('New EPUB exported.');
- }catch(e){toast('Export failed: '+e.message);console.error(e);}}
- $('#tocload').onclick=load;$('#tocbuild').onclick=build;$('#tocadd').onclick=add;$('#tocexport').onclick=exportBook;$('#tocreset').onclick=load;
-};
 render.footnotes=()=>{content.innerHTML=`<section class="panel"><h2>Footnote Manager</h2><p class="hint">Detect numbered footnote paragraphs using the legacy MediaForge rules. Select candidates and export a new EPUB. The original is never overwritten.</p><label class="field"><span>EPUB file</span><input class="input" type="file" id="book" accept=".epub,application/epub+zip"></label><div class="grid"><label class="field"><span>Detection mode</span><select class="input" id="fnmode"><option value="auto">Automatic class detection</option><option value="manual">Manual class filter</option></select></label><label class="field"><span>Paragraph class (manual)</span><input class="input" id="fnpclass" placeholder="e.g. calibre12" disabled></label><label class="field"><span>Number span class (optional)</span><input class="input" id="fnnclass" placeholder="e.g. calibre15"></label></div><div class="row"><button class="btn primary" id="scan">Scan EPUB locally</button><span class="hint" id="scanstatus"></span></div><div id="groups" style="margin-top:16px"></div><div id="candidates" style="margin-top:12px"></div><div class="row" style="margin-top:14px"><button class="btn" id="selectall" disabled>Select all</button><button class="btn" id="clearall" disabled>Clear selection</button><button class="btn primary" id="exportfn" disabled>Export selected footnotes</button><button class="btn" id="fndiag">Download local diagnostics</button></div><p class="hint" id="fnresult"></p></section>`;
 let archive=null, rows=[], fnDiagnostics=[];
 const localName=e=>(e.localName||e.nodeName.split(':').pop()).toLowerCase();
@@ -524,169 +488,6 @@ $('#exportfn').onclick=async()=>{try{const selected=rows.filter(r=>r.selected);i
 };
 
 // Official EPUBCheck 5.3.0 bridge. EPUB bytes are sent only to loopback localhost.
-render.epubqc=()=>{
- content.innerHTML=`<section class="panel"><h2>EPUB QC Checker</h2><p class="hint">Pemeriksaan menggunakan mesin resmi EPUBCheck 5.3.0 melalui EPUB QC Engine yang berjalan di komputer ini. File tidak dikirim ke Cloudflare atau server eksternal.</p>
- <div class="row" style="margin:12px 0"><span class="metric" id="qcengine"><b>Memeriksa engine…</b><small>Local engine status</small></span><button class="btn" id="qcrefresh">Check engine</button></div>
- <div class="mf-file-zone" id="qcDrop"><input class="file" type="file" id="qcfiles" accept=".epub,application/epub+zip" multiple><p class="hint">Pilih satu atau beberapa EPUB, atau seret file ke area ini.</p></div>
- <div class="row" style="margin-top:12px"><button class="btn primary" id="qcrun">Periksa EPUB dengan EPUBCheck</button><button class="btn" id="qcclear">Clear</button><span class="hint" id="qcstatus">Belum ada file dipilih.</span></div><div id="qcout" style="margin-top:18px"></div></section>`;
- const base='http://127.0.0.1:8765';let selected=[];const status=m=>$('#qcstatus').textContent=m;
- async function checkEngine(){const host=$('#qcengine');host.innerHTML='<b>Memeriksa…</b><small>Local engine status</small>';try{const r=await fetch(base+'/health',{cache:'no-store'});const d=await r.json();host.innerHTML=`<b class="${d.ready?'success':''}">${d.ready?'TERHUBUNG · EPUBCheck '+d.epubcheck:'ENGINE BELUM SIAP'}</b><small>${esc(d.message||'Java Runtime dan mesin resmi tersedia.')}</small>`;}catch(e){host.innerHTML='<b>ENGINE TIDAK TERHUBUNG</b><small>Jalankan MediaForge EPUB QC Engine di komputer ini, lalu klik Check engine.</small>';}}
- $('#qcrefresh').onclick=checkEngine;
- const input=$('#qcfiles');input.onchange=()=>{selected=[...input.files].filter(f=>f.name.toLowerCase().endsWith('.epub'));status(`${selected.length} EPUB dipilih.`);};
- $('#qcclear').onclick=()=>{$('#qcout').replaceChildren();selected=[];input.value='';status('Pilihan dibersihkan.');};
- $('#qcrun').onclick=async()=>{if(!selected.length){toast('Pilih EPUB terlebih dahulu.');return;}const host=$('#qcout');host.innerHTML='';let done=0;for(const file of selected){status(`Memeriksa ${done+1}/${selected.length}: ${file.name}`);const card=document.createElement('section');card.className='panel';card.innerHTML=`<h3>${esc(file.name)}</h3><p class="hint">Sedang diperiksa dengan EPUBCheck resmi…</p>`;host.append(card);try{const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));const response=await fetch(base+'/validate',{method:'POST',headers:{'Content-Type':'application/json','X-MediaForge-Client':'MediaForge-Forest-Studio'},body:JSON.stringify({name:file.name,data:btoa(binary)})});const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Engine validation failed');const tone=result.status==='LULUS'?'success':result.status==='PERINGATAN'?'warning':'error';card.innerHTML=`<div class="row" style="justify-content:space-between"><h3>${esc(file.name)}</h3><strong class="${tone}">${esc(result.status)}</strong></div><p class="hint">EPUBCheck ${esc(result.version)} · ${result.fatal} fatal · ${result.errors} error · ${result.warnings} warning · ${result.infos} info</p>${result.publication?.title?`<p><b>${esc(result.publication.title)}</b></p>`:''}<div class="qc-findings">${result.findings.length?result.findings.map(f=>`<article class="qc-finding"><b>${esc(f.severity)} · ${esc(f.id)}</b><p>${esc(f.message)}</p><small>${esc(f.path||'')} ${f.line>0?'· baris '+f.line:''} ${f.column>0?'· kolom '+f.column:''}</small>${f.suggestion?`<p class="hint">Saran: ${esc(f.suggestion)}</p>`:''}</article>`).join(''):'<p class="success">Tidak ada temuan.</p>'}</div><button class="btn" data-qccopy>Copy report</button>`;card.querySelector('[data-qccopy]').onclick=()=>copyText(`${file.name}\nStatus: ${result.status}\nEPUBCheck ${result.version}\n${result.findings.map(f=>`${f.severity} ${f.id}: ${f.message} (${f.path}:${f.line}:${f.column})`).join('\n')}`,'Report');
- }catch(e){card.innerHTML=`<h3>${esc(file.name)}</h3><p class="warning">Pemeriksaan gagal: ${esc(e.message)}</p><p class="hint">Pastikan EPUB QC Engine aktif dan browser mengizinkan koneksi ke localhost.</p>`;}done++;}status(`Selesai: ${done}/${selected.length} EPUB diproses.`);};
- checkEngine();
-};
-
-// Guided tutorial: auto-open once per browser profile, always available from the header.
-const tutorialSlides=[
- {id:'start',tab:'Mulai',kicker:'GETTING STARTED',title:'Selamat datang di MediaForge',intro:'MediaForge adalah toolkit lokal untuk membantu pekerjaan EPUB dan gambar. Tutorial ini mengenalkan alur dasar sebelum mulai bekerja.',steps:[['Pilih fitur','Gunakan menu di sisi kiri atau kartu fitur di Dashboard.'],['Ikuti alur dari atas ke bawah','Setiap fitur menyediakan input, tombol proses, hasil, lalu ekspor atau unduh jika tersedia.'],['Gunakan salinan kerja','Simpan file asli sebagai cadangan. MediaForge membuat file hasil baru untuk fitur yang mengekspor dokumen.']],note:'Pemrosesan dokumen berlangsung di browser pada perangkat ini. Jangan menutup tab saat proses sedang berjalan.'},
- {id:'regex',tab:'Smart Regex',kicker:'HTML CLEANUP',title:'Smart Regex',intro:'Buat pola Find Regex dari contoh HTML, lalu lihat hasil penggantian sebelum menerapkannya ke sumber yang sedang diedit.',steps:[['Tempel contoh HTML','Masukkan satu atau beberapa potongan HTML pada kolom HTML examples / Source HTML. Jika memungkinkan, sertakan beberapa variasi yang ingin ditangani.'],['Generate Regex','Klik Analyze HTML & Generate Regex. Periksa pola, skor heuristik, kategori, dan catatan yang muncul.'],['Atur penggantian','Isi Replace with. Kosongkan jika bagian yang cocok memang ingin dihapus. Find Regex juga bisa diedit manual.'],['Preview hasil','Atur Global atau Case insensitive bila diperlukan, lalu klik Preview replacement. Periksa jumlah match dan isi Result.'],['Salin pola atau hasil','Gunakan Copy Find untuk pola, Copy Replace untuk penggantian, atau Copy result untuk hasil preview. Sumber asli tidak diubah.']],note:'Jangan langsung memakai pola ke seluruh buku tanpa memeriksa preview. Skor analyzer adalah perkiraan heuristik, bukan jaminan pola sudah benar.'},
- {id:'poetry',tab:'Poetry',kicker:'RESTORE LINE BREAKS',title:'Poetry Line Restorer',intro:'Bandingkan PDF sumber dengan EPUB hasil konversi untuk memulihkan pemisah baris puisi pada paragraf yang dipilih.',steps:[['Pilih PDF sumber','Pada kolom Original PDF, pilih PDF asli yang memiliki tata letak baris puisi yang benar.'],['Pilih EPUB hasil konversi','Pada kolom Converted EPUB, pilih EPUB yang ingin diperbaiki. Pastikan PDF dan EPUB berasal dari buku yang sama.'],['Isi class paragraf','Masukkan class paragraf yang ingin diproses, misalnya calibre5 atau calibre23. Pisahkan beberapa class dengan koma atau spasi. Kolom ini wajib diisi.'],['Analisis kecocokan','Klik Analyze alignment. Periksa jumlah paragraf yang cocok dan perkiraan jumlah line break.'],['Buat EPUB baru','Jika hasil analisis masuk akal, klik Create corrected EPUB. File baru akan diunduh dengan akhiran _poetry_restored.epub.']],note:'PDF hasil scan gambar belum didukung karena fitur ini membutuhkan teks PDF yang bisa diekstrak. Periksa hasil di e-reader; file asli tidak ditimpa.'},
- {id:'cmyk',tab:'CMYK to RGB',kicker:'IMAGE CONVERSION',title:'CMYK to RGB',intro:'Normalisasi gambar terpilih menjadi PNG sRGB untuk penggunaan layar.',steps:[['Pilih gambar','Klik pemilih file dan pilih satu atau beberapa gambar.'],['Generate preview','Klik Generate preview untuk memproses gambar di browser.'],['Bandingkan hasil','Periksa tampilan Original dan Result, termasuk dimensi gambar. Jika ada file gagal diproses, pesan kegagalannya akan ditampilkan.'],['Unduh PNG','Klik Download result pada kartu gambar yang ingin disimpan. Nama file akan diberi akhiran _rgb.png.']],note:'Ini konversi berbasis canvas browser, bukan mesin proofing ICC profesional. Penanganan profil warna dapat berbeda antar-browser; selalu cek warna hasil.'},
- {id:'rotate',tab:'Image Rotator',kicker:'IMAGE ROTATION',title:'Image Rotator',intro:'Putar satu atau banyak gambar tanpa menimpa file sumber.',steps:[['Pilih gambar','Pilih satu atau beberapa file gambar pada pemilih file.'],['Tentukan sudut','Isi Angle (degrees), misalnya 90, 180, atau -90.'],['Pilih latar sudut','Pilih Transparent, White, atau Black untuk area kosong yang muncul di sudut setelah rotasi.'],['Generate preview','Klik Generate preview dan bandingkan gambar Original dengan Result.'],['Unduh hasil','Klik Download result pada setiap kartu. Hasil disimpan sebagai PNG dengan akhiran _rotated.png.']],note:'Jika pilihan file diubah, buat preview lagi. File asli tetap tidak disentuh.'},
- {id:'footnotes',tab:'Footnote Manager',kicker:'EPUB FOOTNOTES',title:'Footnote Manager',intro:'Pindai kandidat catatan kaki bernomor, pilih paragraf yang benar, lalu ekspor EPUB baru.',steps:[['Pilih EPUB','Masukkan file EPUB yang ingin diperiksa.'],['Pilih Detection mode','Automatic class detection untuk deteksi otomatis, atau Manual class filter untuk membatasi pencarian pada class paragraf tertentu.'],['Atur class bila perlu','Pada mode manual, isi Paragraph class. Number span class bersifat opsional untuk menyaring class pada span nomor.'],['Pindai EPUB','Klik Scan EPUB locally. Tinjau jumlah kandidat, grup class, nomor, dan cuplikan isi.'],['Pilih kandidat','Centang catatan kaki yang ingin dipindahkan. Gunakan Select all atau Clear selection bila membantu.'],['Ekspor','Klik Export selected footnotes. Aplikasi mengunduh EPUB baru dengan akhiran _footnotes.epub.']],note:'Periksa kandidat satu per satu sebelum ekspor. Deteksi otomatis tetap perlu ditinjau karena nomor di dalam isi buku bisa keliru terbaca sebagai catatan kaki.'},
- {id:'toc',tab:'TOC Manager',kicker:'TABLE OF CONTENTS',title:'TOC Manager',intro:'Periksa, edit, susun ulang, atau bangun ulang navigasi/daftar isi EPUB.',steps:[['Pilih EPUB','Masukkan file EPUB lalu klik Load EPUB & inspect TOC.'],['Periksa Navigation entries','Aplikasi menampilkan judul dan href tiap entri. Ubah teks judul atau alamat href langsung pada kolomnya.'],['Susun daftar isi','Gunakan tombol panah untuk memindahkan entri, tombol × untuk menghapus, atau Add entry untuk menambah entri.'],['Bangun dari heading','Klik Build from headings untuk membuat daftar isi dari heading H1, H2, dan H3 pada dokumen spine.'],['Ekspor hasil','Periksa semua judul dan tautan, lalu klik Export edited EPUB. Hasil baru diunduh dengan akhiran _toc-edited.epub.'],['Validasi','Buka hasil di e-reader dan jalankan EPUBCheck sebelum dipakai untuk produksi.']],note:'Jangan ekspor sebelum memeriksa href setiap entri. Tombol Reload original TOC memuat ulang daftar isi dari file EPUB yang dipilih.'},
- {id:'epubqc',tab:'EPUB QC',kicker:'OFFICIAL EPUB VALIDATION',title:'EPUB QC Checker',intro:'Jalankan pemeriksaan dengan mesin resmi EPUBCheck 5.3.0 melalui aplikasi pendamping lokal di Windows.',steps:[['Jalankan EPUB QC Engine','Buka aplikasi MediaForge EPUB QC Engine di komputer. Status di halaman ini harus menunjukkan TERHUBUNG.'],['Pilih atau seret EPUB','Pilih satu atau beberapa EPUB melalui Choose File atau drag-and-drop.'],['Jalankan pemeriksaan','Klik Periksa EPUB dengan EPUBCheck. Hasil resmi menampilkan status, kode pesan, lokasi, baris, dan kolom.'],['Simpan atau salin laporan','Gunakan Copy report untuk menyalin temuan. File EPUB tidak diunggah ke server.']],note:'Fitur ini memerlukan aplikasi pendamping Windows dan Java Runtime yang disertakan dalam paket engine. Jika status belum terhubung, jalankan engine lalu klik Check engine.'},
- {id:'privacy',tab:'Privasi',kicker:'LOCAL-FIRST WORKFLOW',title:'File tetap di perangkat',intro:'MediaForge Web/PWA memproses file melalui browser. File EPUB, PDF, dan gambar tidak diunggah ke server untuk diproses.',steps:[['Gunakan perangkat sendiri','Pilih file langsung dari perangkat. Pemrosesan berlangsung di browser.'],['Simpan hasil unduhan','Hasil ekspor adalah file baru. Beri nama dan simpan di folder kerja yang sesuai.'],['Validasi sebelum produksi','Periksa EPUB hasil di aplikasi pembaca dan gunakan EPUBCheck untuk memeriksa struktur.'],['Buka tutorial kapan saja','Klik tombol Tutorial di bagian atas aplikasi untuk membuka panduan ini lagi.']],note:'Status selesai tutorial disimpan di localStorage browser ini. Jika data situs/browser dihapus atau memakai browser/perangkat lain, aplikasi bisa menganggapnya sebagai kunjungan pertama.'}
-];
-let tutorialIndex=0;
-const tutorialModal=document.querySelector('#tutorialModal');
-function finishTutorial(){try{localStorage.setItem('mediaforge_tutorial_seen_v1','yes');}catch(e){} tutorialModal.hidden=true;}
-function renderTutorial(){
- const slide=tutorialSlides[tutorialIndex];
- document.querySelector('#tutorialTitle').textContent=slide.title;
- document.querySelector('#tutorialCount').textContent=`${tutorialIndex+1} / ${tutorialSlides.length}`;
- document.querySelector('#tutorialProgress').style.width=`${(tutorialIndex+1)/tutorialSlides.length*100}%`;
- document.querySelector('#tutorialBody').innerHTML=`<div class="tutorial-kicker">${slide.kicker}</div><h3>${slide.title}</h3><p>${slide.intro}</p><ol class="tutorial-steps">${slide.steps.map(x=>`<li class="tutorial-step"><div><b>${x[0]}</b><span>${x[1]}</span></div></li>`).join('')}</ol><div class="tutorial-note">${slide.note}</div>`;
- document.querySelector('#tutorialTabs').innerHTML=tutorialSlides.map((x,i)=>`<button class="tutorial-tab ${i===tutorialIndex?'active':''}" data-tutorial-index="${i}" aria-current="${i===tutorialIndex?'step':'false'}">${x.tab}</button>`).join('');
- document.querySelectorAll('[data-tutorial-index]').forEach(b=>b.onclick=()=>{tutorialIndex=Number(b.dataset.tutorialIndex);renderTutorial();});
- document.querySelector('#tutorialPrev').disabled=tutorialIndex===0;
- document.querySelector('#tutorialNext').textContent=tutorialIndex===tutorialSlides.length-1?'Selesai':'Lanjut';
- document.querySelector('#tutorialSkip').textContent=tutorialIndex===tutorialSlides.length-1?'Tutup':'Lewati';
-}
-function openTutorial(){tutorialIndex=0;tutorialModal.hidden=false;renderTutorial();document.querySelector('#tutorialNext').focus();}
-document.querySelector('#tutorialOpen').addEventListener('click',openTutorial);
-document.querySelector('#tutorialClose').addEventListener('click',finishTutorial);
-document.querySelector('#tutorialSkip').addEventListener('click',finishTutorial);
-document.querySelector('#tutorialPrev').addEventListener('click',()=>{if(tutorialIndex>0){tutorialIndex--;renderTutorial();}});
-document.querySelector('#tutorialNext').addEventListener('click',()=>{if(tutorialIndex<tutorialSlides.length-1){tutorialIndex++;renderTutorial();}else finishTutorial();});
-tutorialModal.addEventListener('click',e=>{if(e.target===tutorialModal)finishTutorial();});
-try{if(localStorage.getItem('mediaforge_tutorial_seen_v1')!=='yes')setTimeout(openTutorial,500);}catch(e){setTimeout(openTutorial,500);}
-
-let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#install').hidden=false;});$('#install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#install').hidden=true;};
-
-// PWA update lifecycle: version-aware worker URL plus a visible manual check.
-let swRegistration=null;
-let waitingWorker=null;
-let reloadStarted=false;
-const updateButton=document.querySelector('#update');
-
-function reloadAfterActivation(){
-  if(reloadStarted)return;
-  reloadStarted=true;
-  window.__mfUpdateReloading=true;
-  window.location.reload();
-}
-
-function announceUpdate(worker){
-  if(!worker)return;
-  waitingWorker=worker;
-  if(updateButton){
-    updateButton.hidden=false;
-    updateButton.textContent='Update ready · Reload';
-    updateButton.disabled=false;
-  }
-}
-
-async function checkForAppUpdate(){
-  if(!swRegistration || !navigator.onLine)return false;
-  try{ await swRegistration.update(); }catch(e){ console.warn('Update check failed',e); }
-  const waiting=swRegistration.waiting;
-  if(waiting && navigator.serviceWorker.controller){
-    announceUpdate(waiting);
-    return true;
-  }
-  return false;
-}
-
-async function registerVersionedWorker(){
-  const response=await fetch('./version.json',{cache:'no-store'});
-  if(!response.ok)throw new Error('Could not read app build metadata.');
-  const metadata=await response.json();
-  const build=String(metadata.build||metadata.version||'current').replace(/[^a-zA-Z0-9._-]/g,'');
-  const scriptUrl='./service-worker.js?build='+encodeURIComponent(build);
-  swRegistration=await navigator.serviceWorker.register(scriptUrl,{updateViaCache:'none'});
-  if(swRegistration.waiting && navigator.serviceWorker.controller)announceUpdate(swRegistration.waiting);
-
-  swRegistration.addEventListener('updatefound',()=>{
-    const installing=swRegistration.installing;
-    if(!installing)return;
-    installing.addEventListener('statechange',()=>{
-      if(installing.state==='installed' && navigator.serviceWorker.controller){
-        announceUpdate(swRegistration.waiting||installing);
-      }
-    });
-  });
-  await checkForAppUpdate();
-  return swRegistration;
-}
-
-if('serviceWorker' in navigator){
-  navigator.serviceWorker.addEventListener('controllerchange',reloadAfterActivation);
-  window.addEventListener('load',async()=>{
-    try{
-      await registerVersionedWorker();
-      window.addEventListener('focus',checkForAppUpdate);
-      document.addEventListener('visibilitychange',()=>{
-        if(document.visibilityState==='visible')checkForAppUpdate();
-      });
-      window.addEventListener('online',checkForAppUpdate);
-      setInterval(checkForAppUpdate,5*60*1000);
-    }catch(e){console.warn('PWA registration/update check failed',e);}
-  });
-}
-
-if(updateButton){
-  updateButton.hidden=false;
-  updateButton.textContent='Check update';
-  updateButton.addEventListener('click',async()=>{
-    if(updateButton.disabled)return;
-    updateButton.disabled=true;
-    updateButton.textContent='Checking…';
-    try{
-      if(!swRegistration)swRegistration=await navigator.serviceWorker.getRegistration('./');
-      if(!swRegistration)await registerVersionedWorker();
-      const found=await checkForAppUpdate();
-      const target=(swRegistration&&swRegistration.waiting)||waitingWorker;
-      if(!target){
-        updateButton.disabled=false;
-        updateButton.textContent='Check update';
-        toast(found?'Update is being prepared.':'App is already up to date.');
-        return;
-      }
-      updateButton.textContent='Applying update…';
-      target.addEventListener('statechange',()=>{
-        if(target.state==='activated')reloadAfterActivation();
-      });
-      target.postMessage('SKIP_WAITING');
-      const activationCheck=()=>{
-        if(target.state==='activated')reloadAfterActivation();
-        else if(!reloadStarted)setTimeout(activationCheck,250);
-      };
-      setTimeout(activationCheck,250);
-    }catch(e){
-      console.error('Could not check/apply update',e);
-      updateButton.disabled=false;
-      updateButton.textContent='Check update';
-      toast('Update check failed. Check your connection.');
-    }
-  });
-}
-
-// PDF Table Capture: detect repeated text-column structures, skip image-only tables,
-// render detected regions from the original PDF page, and export PNG previews.
 render.pdfcapture=async()=>{
  content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Hanya menangkap tabel bergaris kotak yang memiliki teks selectable. Tabel gambar/scan dan teks biasa dilewati.</p></div></div>
