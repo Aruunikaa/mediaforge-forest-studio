@@ -54,6 +54,37 @@ test("detects Arabic and Roman page numbers only near page edges", () => {
   assert.equal(result.detections[0].type,"page-number");
 });
 
+
+test("detects alternating headers when Roman page numbers change", () => {
+  const pages = [1,2,3,4,5,6,7,8].map(page => {
+    const header = page % 2 === 0
+      ? `lxx${page} Desain Jiwa`
+      : `Bersukacitalah: Salam Manusia de Colores lxx${page}`;
+    return { page, width:600, height:800, lines:[
+      line(`p${page}-l1`,page,header,0.10,0.90,78),
+      line(`p${page}-l2`,page,`Isi paragraf halaman ${page} tetap harus ada.`,0.32,0.68,260)
+    ]};
+  });
+  const result = buildDeconstruction(pages);
+  const headers = result.detections.filter(item => item.type === "header");
+  assert.equal(headers.length, 2);
+  assert.ok(headers.every(item => item.count === 4));
+  const clean = buildCleanText({...result,_pages:pages});
+  assert.ok(!clean.includes("Desain Jiwa"));
+  assert.ok(!clean.includes("Bersukacitalah: Salam"));
+  assert.ok(clean.includes("Isi paragraf halaman 1"));
+});
+
+test("does not turn Roman letters inside normal words into page-number patterns", () => {
+  const pages = [1,2,3,4].map(page => ({ page, width:600, height:800, lines:[
+    line(`p${page}-l1`,page,"Desain Jiwa",0.08,0.92,64),
+    line(`p${page}-l2`,page,"Aktivitas dan motivasi tetap menjadi isi buku.",0.35,0.65,280)
+  ]}));
+  const result = buildDeconstruction(pages);
+  assert.equal(result.detections.filter(item => item.type === "header").length,1);
+  assert.ok(buildCleanText({...result,_pages:pages}).includes("Aktivitas dan motivasi"));
+});
+
 test("restores spaces between PDF text items with small positive gaps", () => {
   const viewport = { width: 600, height: 800, convertToViewportPoint: (x, y) => [x, y] };
   const items = [
