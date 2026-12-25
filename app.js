@@ -1167,7 +1167,7 @@ matchBtn.onclick=async()=>{
   repairResult=await repair.inspectRepairCandidates(epubResult,matchResult.results);
   repairSelection.clear();
   const c=matchResult.counts;
-  matchStats.innerHTML=[['Total paragraf',c.total],['Perlu diperbaiki',c.proposals],['Perlu diperiksa',c.review],['Sudah cocok',c.matched]].map(x=>`<div class="metric"><b>${x[1]}</b><small>${x[0]}</small></div>`).join('');
+  matchStats.innerHTML=[['Total paragraf',c.total],['Perlu diperbaiki',c.proposals],['Perlu diperiksa',c.review],['Sudah cocok',c.matched],['Header/footer dilewati',matchResult.ignoredFurniture?.reduce((n,x)=>n+x.count,0)||0]].map(x=>`<div class="metric"><b>${x[1]}</b><small>${x[0]}</small></div>`).join('');
   resultsPanel.style.display='block';renderMatches();updateRepairControls();status.textContent=`Selesai. ${repairResult.summary.eligible} koreksi aman tersedia.`;
   resultsPanel.scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){console.error(e);status.textContent='Matching gagal: '+e.message;toast(e.message);}

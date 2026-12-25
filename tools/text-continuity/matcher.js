@@ -72,14 +72,67 @@ function similarity(a, b, candidate) {
   const lengthFit = Math.pow(ratio, 0.45);
   return Math.min(1, (0.56 * words + 0.29 * chars + 0.15 * containment) * lengthFit);
 }
+// Detect recurring text at the very top/bottom of PDF pages.
+// This only excludes likely page furniture from matching candidates; it never edits PDF/EPUB text.
+const furnitureKey = value => String(value || "").toLocaleLowerCase("id")
+  .normalize("NFKC")
+  .replace(/^(?:[ivxlcdm]{1,12}|\d{1,4})\s*[|:.-]?\s+/i, "")
+  .replace(/\s+[|:.-]?\s*(?:[ivxlcdm]{1,12}|\d{1,4})$/i, "")
+  .replace(/\d+/g, "#")
+  .replace(/[^a-zà-öø-ÿ#]+/gi, " ")
+  .replace(/\s+/g, " ").trim();
+
+export function detectRepeatedPdfFurniture(pdf) {
+  const occurrences = new Map();
+  const pages = pdf.pages || [];
+  for (const page of pages) {
+    const positionedLines = page.lineMeta || page.lines || [];
+    for (let index = 0; index < positionedLines.length; index++) {
+      const line = positionedLines[index];
+      const topRatio = Number(line.topRatio);
+      const bottomRatio = Number(line.bottomRatio);
+      const zone = Number.isFinite(topRatio) && topRatio <= 0.19 ? "header" :
+        Number.isFinite(bottomRatio) && bottomRatio <= 0.16 ? "footer" : "";
+      if (!zone || !line.text || line.text.length > 160) continue;
+      const keyText = furnitureKey(line.text);
+      if (keyText.length < 4 || /^(?:[ivxlcdm]{1,12}|#)$/i.test(keyText)) continue;
+      const key = zone + "|" + keyText;
+      if (!occurrences.has(key)) occurrences.set(key, []);
+      occurrences.get(key).push({ page: page.page, line: index, text: line.text, zone });
+    }
+  }
+  const threshold = Math.max(2, Math.ceil(pages.length * 0.18));
+  const detected = [];
+  for (const [key, rows] of occurrences) {
+    const uniquePages = new Set(rows.map(row => row.page));
+    if (uniquePages.size < threshold) continue;
+    detected.push({
+      id: "pdf-furniture-" + detected.length,
+      type: key.split("|")[0],
+      text: rows[0].text,
+      count: uniquePages.size,
+      pageCount: pages.length,
+      lines: rows
+    });
+  }
+  return detected;
+}
+
 export function makePdfCandidates(pdf) {
   const candidates = [];
   // Flatten lines in reading order while retaining page identity. Windows may
   // cross one page boundary for matching, but the boundary remains explicit metadata.
   const flat = [];
+  const furniture = detectRepeatedPdfFurniture(pdf);
+  const excluded = new Set(furniture.flatMap(group =>
+    group.lines.map(row => `${row.page}:${row.line + 1}`)
+  ));
   for (const page of pdf.pages || []) {
     const lines = (page.lines || []).filter(Boolean);
-    lines.forEach((text, index) => flat.push({ page: page.page, line: index + 1, text }));
+    lines.forEach((line, index) => {
+      if (excluded.has(`${page.page}:${index + 1}`)) return;
+      flat.push({ page: page.page, line: index + 1, text: typeof line === "string" ? line : line.text });
+    });
   }
   const addCandidate = (records, text, position) => {
     const key = compact(text);
@@ -271,7 +324,7 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     const status = score >= 0.78 && (contextScore >= 0.18 || bestRaw >= 0.91)
       ? "matched" : score >= 0.50 ? "review" : "unmatched";
     const proposal = status === "matched" &&
-      proposalNorm(block.text) !== proposalNorm(best?.text || "") &&
+      compact(block.text) !== compact(best?.text || "") &&
       !shouldPreserveEpubLexicalHyphen(block.text, best?.text || "")
       ? best?.text || null : null;
     results.push({
@@ -290,5 +343,5 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     unmatched: results.filter(x => x.status === "unmatched").length,
     proposals: results.filter(x => x.proposal).length
   };
-  return { results, counts, candidateCount: candidates.length, method: "sequence-aware-hybrid-v4-cross-page-boundary-aware" };
+  return { results, counts, candidateCount: candidates.length, ignoredFurniture: detectRepeatedPdfFurniture(pdf), method: "sequence-aware-hybrid-v5-repeated-page-furniture-filter" };
 }

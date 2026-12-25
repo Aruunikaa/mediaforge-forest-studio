@@ -14,6 +14,7 @@ export async function readPdfReference(file, onProgress = () => {}) {
       onProgress({ phase: "pdf", current: pageNo, total: pdf.numPages });
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
+      const viewport = page.getViewport({ scale: 1 });
       const items = content.items.filter(item => typeof item.str === "string" && item.str.trim());
       totalItems += items.length;
       if (items.length) pagesWithText++;
@@ -60,9 +61,12 @@ export async function readPdfReference(file, onProgress = () => {}) {
           text += value;
           previous = item;
         }
+        const viewportY = viewport.convertToViewportPoint(0, line.y)[1];
         return {
           text: text.trim(),
-          hasEOL: !!line.items[line.items.length - 1]?.hasEOL
+          hasEOL: !!line.items[line.items.length - 1]?.hasEOL,
+          topRatio: viewportY / viewport.height,
+          bottomRatio: 1 - (viewportY / viewport.height)
         };
       }).filter(line => line.text);
 
@@ -91,7 +95,7 @@ export async function readPdfReference(file, onProgress = () => {}) {
       }
       const lineTexts = normalizedLines.map(line => line.text);
       totalLines += lineTexts.length;
-      pages.push({ page: pageNo, lines: lineTexts, text: lineTexts.join("\n") });
+      pages.push({ page: pageNo, lines: lineTexts, lineMeta: normalizedLines.map(({ text, topRatio, bottomRatio }) => ({ text, topRatio, bottomRatio })), text: lineTexts.join("\n") });
       page.cleanup();
     }
     if (!totalItems) throw new Error("PDF tidak memiliki text layer yang bisa dibaca. PDF hasil scan membutuhkan OCR, yang belum termasuk tahap ini.");
