@@ -127,14 +127,14 @@ function paragraphize(pages, removedIds) {
       const text = current.reduce((joined, line, index) => {
         if (!index) return line.text;
         const previousLine = current[index - 1].text;
-        const previousWord = previousLine.match(/([^\\s]+)[-\\u2010\\u2011\\u2012\\u2013\\u2014\\u00ad]$/)?.[1] || "";
-        const nextWord = line.text.match(/^([^\\s]+)/)?.[1] || "";
+        const previousWord = previousLine.match(/([^\s]+)[-\u2010\u2011\u2012\u2013\u2014\u00ad]$/)?.[1] || "";
+        const nextWord = line.text.match(/^([^\s]+)/)?.[1] || "";
         const normalizeWord = value => value.toLocaleLowerCase("id").replace(/[^a-zà-öø-ÿ]/gi, "");
         const isReduplication = previousWord && nextWord && normalizeWord(previousWord) === normalizeWord(nextWord);
-        if (/\\u00ad$/.test(previousLine)) return joined + line.text;
+        if (/\u00ad$/.test(previousLine)) return joined + line.text;
         if (isReduplication) return joined + "-" + line.text;
         return joined + " " + line.text;
-      }, "").replace(/\\s+/g, " ").trim();
+      }, "").replace(/\s+/g, " ").trim();
       if (text) paragraphs.push({
         id: `page-${page.page}-paragraph-${paragraphs.length + 1}`,
         page: page.page,
