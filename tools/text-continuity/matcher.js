@@ -229,6 +229,12 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
       tokenIndex.get(token).push(candidate);
     }
   }
+  const exactIndex = new Map();
+  for (const candidate of candidates) {
+    const surface = proposalNorm(candidate.text);
+    if (!exactIndex.has(surface)) exactIndex.set(surface, []);
+    exactIndex.get(surface).push(candidate);
+  }
   let cursor = -1;
   for (let index = 0; index < blocks.length; index++) {
     // Yield to the browser regularly so the UI remains responsive during long books.
@@ -268,9 +274,7 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     // First look for an exact paragraph-level surface match. This must outrank
     // fuzzy candidates: a correct EPUB paragraph should never be sent to review
     // merely because a longer overlapping PDF window scored slightly higher.
-    const exactPool = candidates.filter(candidate =>
-      proposalNorm(candidate.text) === proposalNorm(block.text)
-    );
+    const exactPool = exactIndex.get(proposalNorm(block.text)) || [];
     const exactBest = exactPool
       .map(candidate => ({
         candidate,
