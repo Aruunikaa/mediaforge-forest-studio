@@ -145,7 +145,7 @@ function paragraphize(pages, removedIds) {
         const isReduplication = Boolean(repeatedPrefix) &&
           line.text.toLocaleLowerCase("id").startsWith(repeatedPrefix.toLocaleLowerCase("id") + " ");
         if (softHyphen) return joined.replace(/\u00ad$/, "") + line.text;
-        if (isReduplication) return joined + "-" + line.text;
+        if (isReduplication) return joined + line.text;
         if (/[-\u2010-\u2014]$/.test(previousLine)) {
           return joined.replace(/[-\u2010-\u2014]$/, "") + line.text;
         }
