@@ -70,8 +70,37 @@ function similarity(a, b, candidate) {
   const words = tokenSimilarity(a, b);
   const containment = (ca.includes(cb) || cb.includes(ca)) ? 1 : 0;
   const lengthFit = Math.pow(ratio, 0.45);
-  return Math.min(1, (0.56 * words + 0.29 * chars + 0.15 * containment) * lengthFit);
+  // Unlike compact similarity, this surface signal preserves lexical hyphens.
+  // It lets "membentuk" beat "mem-bentuk", while "teman-temannya" beats
+  // "temantemannya", when the complete paragraph supports one reading.
+  const surfaceMatch = proposalNorm(a) === proposalNorm(b) ? 1 : 0;
+  return Math.min(1, (0.48 * words + 0.24 * chars + 0.10 * containment +
+    0.18 * surfaceMatch) * lengthFit);
 }
+function lineJoinVariants(records, limit = 32) {
+  if (!records.length) return [];
+  let variants = [records[0].text.trim()];
+  for (let i = 1; i < records.length; i++) {
+    const next = records[i].text.trim();
+    const previous = records[i - 1].text.trim();
+    const splitHyphen = /[-\u00ad\u2010-\u2015]$/.test(previous) &&
+      /^[a-zà-öø-ÿ]/u.test(next);
+    if (!splitHyphen) {
+      variants = variants.map(value => value + " " + next);
+      continue;
+    }
+    const expanded = [];
+    for (const value of variants) {
+      // Keep the hyphen as a lexical candidate, or remove it as a line-wrap
+      // marker. The entire candidate window is scored against the EPUB block.
+      expanded.push(value + next);
+      expanded.push(value.slice(0, -1) + next);
+    }
+    variants = [...new Set(expanded)].slice(0, limit);
+  }
+  return [...new Set(variants)];
+}
+
 export function makePdfCandidates(pdf) {
   const candidates = [];
   // Flatten lines in reading order while retaining page identity. Windows may
@@ -108,7 +137,7 @@ export function makePdfCandidates(pdf) {
   for (let start = 0; start < flat.length; start++) {
     let rawText = "";
     const records = [];
-    for (let count = 1; count <= 16 && start + count <= flat.length; count++) {
+    for (let count = 1; count <= 40 && start + count <= flat.length; count++) {
       const record = flat[start + count - 1];
       // Do not create giant candidates across multiple page breaks. One adjacent
       // page transition is enough to match a paragraph continuing on the next page.
@@ -119,35 +148,10 @@ export function makePdfCandidates(pdf) {
       rawText = rawText ? `${rawText} ${record.text}` : record.text;
       if (compact(rawText).length > 2400) break;
       const position = candidates.length;
-      addCandidate(records, rawText, position);
-
-      // Dehyphenation is permitted only between consecutive lines on the SAME
-      // PDF page. A page break is a structural boundary, never a word-wrap hint.
-      if (count > 1 && record.page === records[records.length - 2].page) {
-        const previousLine = records[records.length - 2].text.trimEnd();
-        const currentLine = record.text.trimStart();
-        const leftWord = previousLine.match(/([A-Za-zÀ-ÿ]{2,})[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/)?.[1] || "";
-        const rightWord = currentLine.match(/^([A-Za-zÀ-ÿ]+)/)?.[1] || "";
-        const lowerLeft = leftWord.toLocaleLowerCase("id");
-        const lowerRight = rightWord.toLocaleLowerCase("id");
-        const cliticSuffix = /^(?:nya|mu|ku)$/i.test(rightWord);
-        const reduplication = lowerRight === lowerLeft || lowerRight.startsWith(lowerLeft);
-        if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
-            /^[a-zà-öø-ÿ]/u.test(currentLine)) {
-          const prefix = rawText.slice(0, rawText.length - record.text.length);
-          if (reduplication || cliticSuffix) {
-            // Preserve a lexical hyphen when a reduplicated stem or clitic is
-            // split visually across lines: teman- + temannya => teman-temannya.
-            const preserved = prefix + currentLine;
-            if (preserved !== rawText) addCandidate(records, preserved, position);
-          } else {
-            // Keep a second, dehyphenated hypothesis for actual line wrapping.
-            // The matcher, not a one-size-fits-all extractor rule, decides which
-            // hypothesis agrees with the EPUB and surrounding context.
-            const dehyphenated = prefix.replace(/[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s*$/, "") + currentLine;
-            if (dehyphenated !== rawText) addCandidate(records, dehyphenated, position);
-          }
-        }
+      // Generate full-window hypotheses. No single line-end rule decides the
+      // hyphen: the matcher compares each complete reading sequence to EPUB.
+      for (const variant of lineJoinVariants(records)) {
+        addCandidate(records, variant, position);
       }
     }
   }
@@ -309,5 +313,5 @@ export async function matchPdfToEpub(pdf, epub, onProgress = () => {}) {
     unmatched: results.filter(x => x.status === "unmatched").length,
     proposals: results.filter(x => x.proposal).length
   };
-  return { results, counts, candidateCount: candidates.length, method: "sequence-aware-hybrid-v4-cross-page-boundary-aware" };
+  return { results, counts, candidateCount: candidates.length, method: "paragraph-context-hyphen-hypotheses-v5" };
 }
