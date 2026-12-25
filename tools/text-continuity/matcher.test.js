@@ -11,13 +11,13 @@ test("dehyphenates a genuine PDF line-wrap word", () => {
 
 test("preserves Indonesian reduplication across a PDF line wrap", () => {
   const candidates = makePdfCandidates(pdf("kupu-", "kupu adalah serangga yang sering ditemukan."));
-  assert.ok(candidates.some(item => item.text.includes("kupu- kupu")));
+  assert.ok(candidates.some(item => item.text.includes("kupu-kupu")));
   assert.ok(!candidates.some(item => item.text.includes("kupukupu")));
 });
 
 test("preserves Indonesian clitic suffixes across a PDF line wrap", () => {
   const candidates = makePdfCandidates(pdf("firman-", "Nya menjadi pedoman bagi umat manusia."));
-  assert.ok(candidates.some(item => item.text.includes("firman- Nya")));
+  assert.ok(candidates.some(item => item.text.includes("firman-Nya")));
   assert.ok(!candidates.some(item => item.text.includes("firmanNya")));
 });
 
@@ -70,4 +70,32 @@ test("keeps normalized and raw extraction hypotheses available", () => {
   }]});
   assert.ok(candidates.some(item => item.extractionMode === "normalized"));
   assert.ok(candidates.some(item => item.extractionMode === "raw-visual-lines"));
+});
+
+test("chooses the joined word hypothesis for a visual line-end hyphen", () => {
+  const candidates = makePdfCandidates(pdf(
+    "Apalagi dalam diri kita bersemayam spirit (roh) yang",
+    "menyimpan energi yang besar untuk membangkitkan kecerdasan",
+    "jasmani (physical intelligent/PQ) dalam mem-",
+    "bentuk kecerdasan emosi-perasaan-kemauan."
+  ));
+  assert.ok(candidates.some(item => item.text.includes("dalam membentuk kecerdasan")));
+  assert.ok(candidates.some(item => item.text.includes("dalam mem-bentuk kecerdasan")));
+});
+
+test("offers both lexical and dehyphenated readings for a line-end hyphen", () => {
+  const candidates = makePdfCandidates(pdf(
+    "Ibu teman-",
+    "temannya tinggal bersama keluarga."
+  ));
+  assert.ok(candidates.some(item => item.text.includes("teman-temannya")));
+  assert.ok(candidates.some(item => item.text.includes("temantemannya")));
+});
+
+test("does not dehyphenate across page boundaries even in paragraph matching", () => {
+  const candidates = makePdfCandidates({ pages: [
+    { page: 1, lines: ["kata-"] },
+    { page: 2, lines: ["kata berikutnya berada di halaman lain."] }
+  ]});
+  assert.ok(!candidates.some(item => item.text.includes("katakata")));
 });
