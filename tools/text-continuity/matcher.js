@@ -77,19 +77,14 @@ export function makePdfCandidates(pdf) {
   // Flatten lines in reading order while retaining page identity. Windows may
   // cross one page boundary for matching, but the boundary remains explicit metadata.
   const flat = [];
-  for (const page of pdf.pages || []) {
-    const streams = [
-      { mode: "normalized", lines: page.lines || [] },
-      { mode: "raw-visual-lines", lines: page.rawLines || [] }
-    ];
-    const seen = new Set();
-    for (const stream of streams) {
-      const lines = stream.lines.filter(Boolean);
-      const signature = lines.join("\\n");
-      if (!lines.length || seen.has(signature)) continue;
-      seen.add(signature);
+  // Keep each extraction hypothesis in its own continuous reading stream.
+  // This prevents a candidate window from accidentally crossing from the
+  // normalized lines into the raw visual-line copy of the same page.
+  for (const mode of ["normalized", "raw-visual-lines"]) {
+    for (const page of pdf.pages || []) {
+      const lines = (mode === "normalized" ? page.lines : (page.rawLines || [])).filter(Boolean);
       lines.forEach((text, index) => flat.push({
-        page: page.page, line: index + 1, text, mode: stream.mode
+        page: page.page, line: index + 1, text, mode
       }));
     }
   }
@@ -117,6 +112,7 @@ export function makePdfCandidates(pdf) {
       const record = flat[start + count - 1];
       // Do not create giant candidates across multiple page breaks. One adjacent
       // page transition is enough to match a paragraph continuing on the next page.
+      if (records.length && record.mode !== records[records.length - 1].mode) break;
       if (records.length && record.page !== records[records.length - 1].page &&
           (record.page !== records[0].page + 1 || records.some(r => r.page !== records[0].page))) break;
       records.push(record);
