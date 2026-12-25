@@ -83,7 +83,9 @@ function lineJoinVariants(records, limit = 32) {
   for (let i = 1; i < records.length; i++) {
     const next = records[i].text.trim();
     const previous = records[i - 1].text.trim();
-    const splitHyphen = /[-\u00ad\u2010-\u2015]$/.test(previous) &&
+    const samePage = records[i - 1].page === records[i].page;
+    const splitHyphen = samePage &&
+      /[-\u00ad\u2010-\u2015]$/.test(previous) &&
       /^[a-zà-öø-ÿ]/u.test(next);
     if (!splitHyphen) {
       variants = variants.map(value => value + " " + next);
