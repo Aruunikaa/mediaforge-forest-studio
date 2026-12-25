@@ -78,29 +78,9 @@ export async function readPdfReference(file, onProgress = () => {}) {
         itemCount: line.items.length
       }));
 
-      // Rejoin PDF line-wrap hyphenation only when PDF.js explicitly marks
-      // the previous visual line as ended. Preserve Indonesian clitics such
-      // as "firman-" + "Nya" => "firman-Nya".
-      const preservedHyphenSuffix = /^(?:Nya|Mu|Ku|nya|mu|ku)(?:[.,;:!?)]*)$/;
-      for (let i = 0; i < normalizedLines.length - 1; i++) {
-        const current = normalizedLines[i];
-        const next = normalizedLines[i + 1];
-        const left = current.text.match(/([A-Za-zÀ-ÿ]{2,})-$/);
-        const right = next.text.match(/^([A-Za-zÀ-ÿ]+)(.*)$/);
-        if (!current.hasEOL || !left || !right) continue;
-        if (preservedHyphenSuffix.test(right[1] + right[2])) continue;
-        // Repeated words split at a visual line ending are lexical hyphenation,
-        // not ordinary end-of-line word wrapping: keep the hyphen.
-        if (left[1].toLocaleLowerCase("id") === right[1].toLocaleLowerCase("id")) {
-          current.text = current.text + next.text;
-          normalizedLines.splice(i + 1, 1);
-          i--;
-          continue;
-        }
-        current.text = current.text.slice(0, -1) + next.text;
-        normalizedLines.splice(i + 1, 1);
-        i--;
-      }
+      // Do not decide whether a line-end hyphen is lexical here.
+      // Keep the complete visual reading stream intact; the matcher evaluates
+      // both joined and hyphen-preserving paragraph hypotheses against EPUB.
       const lineTexts = normalizedLines.map(line => line.text);
       totalLines += lineTexts.length;
       pages.push({
