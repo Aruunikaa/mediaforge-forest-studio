@@ -42,3 +42,32 @@ test("keeps exact reduplication hyphens when PDF omits them", () => {
 test("does not protect ordinary lexical hyphen differences as reduplication", () => {
   assert.equal(shouldPreserveEpubLexicalHyphen("non-fiksi populer.", "nonfiksi populer."), false);
 });
+
+test("uses raw visual lines to recover a hyphenated line-wrap missed by hasEOL", () => {
+  const candidates = makePdfCandidates({ pages: [{
+    page: 1,
+    lines: ["Beliau ada-lah berkat Tuhan yang kelihatan."],
+    rawLines: ["Beliau ada-", "lah berkat Tuhan yang kelihatan."]
+  }]});
+  assert.ok(candidates.some(item => item.text.includes("Beliau adalah berkat")));
+});
+
+test("preserves a lexical reduplication hyphen split across visual lines", () => {
+  const candidates = makePdfCandidates({ pages: [{
+    page: 1,
+    lines: ["ibu teman-temannya tinggal di rumah."],
+    rawLines: ["ibu teman-", "temannya tinggal di rumah."]
+  }]});
+  assert.ok(candidates.some(item => item.text.includes("teman-temannya")));
+  assert.ok(!candidates.some(item => item.text.includes("temantemannya")));
+});
+
+test("keeps normalized and raw extraction hypotheses available", () => {
+  const candidates = makePdfCandidates({ pages: [{
+    page: 1,
+    lines: ["Beliau adalah berkat Tuhan yang kelihatan."],
+    rawLines: ["Beliau ada-", "lah berkat Tuhan yang kelihatan."]
+  }]});
+  assert.ok(candidates.some(item => item.extractionMode === "normalized"));
+  assert.ok(candidates.some(item => item.extractionMode === "raw-visual-lines"));
+});
