@@ -12,7 +12,7 @@ const cleanKey = value => String(value || "")
 
 const isPageNumber = value => /^(?:[ivxlcdm]{1,12}|\d{1,4}|[-–—]\s*\d{1,4}\s*[-–—])$/i.test(String(value || "").trim());
 
-function groupTextItems(items, viewport, pageNumber) {
+export function groupTextItems(items, viewport, pageNumber) {
   const rows = [];
   for (const item of items) {
     if (!item || typeof item.str !== "string" || !item.str.trim()) continue;
