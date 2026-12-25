@@ -36,7 +36,7 @@ function groupTextItems(items, viewport, pageNumber) {
     for (const item of row.items) {
       if (previous) {
         const gap = item.x - (previous.x + previous.width);
-        const threshold = Math.max(1.4, Math.min(4.5, row.height * 0.16));
+        const threshold = Math.max(0.55, Math.min(2.4, row.height * 0.085));
         if (gap > threshold && !/\s$/.test(text) && !/^\s/.test(item.text)) text += " ";
       }
       text += item.text;
