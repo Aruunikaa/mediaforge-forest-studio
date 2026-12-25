@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDeconstruction, buildCleanText, buildSourceMap } from "./pdf-deconstructor.js";
+import { buildDeconstruction, buildCleanText, buildSourceMap, groupTextItems } from "./pdf-deconstructor.js";
 
 function line(id, page, text, topRatio, bottomRatio, y=100) {
   return { id, page, line: Number(id.match(/l(\d+)/)?.[1] || 1), text, x: 40, y, width: 300,
@@ -52,4 +52,44 @@ test("detects Arabic and Roman page numbers only near page edges", () => {
   const result = buildDeconstruction(pages);
   assert.equal(result.detections.length,1);
   assert.equal(result.detections[0].type,"page-number");
+});
+
+test("restores spaces between PDF text items with small positive gaps", () => {
+  const viewport = { width: 600, height: 800, convertToViewportPoint: (x, y) => [x, y] };
+  const items = [
+    { str: "Ada", transform: [10,0,0,10,10,100], width: 15, height: 10 },
+    { str: "pengganggu", transform: [10,0,0,10,26.2,100], width: 48, height: 10 }
+  ];
+  const [line] = groupTextItems(items, viewport, 1);
+  assert.equal(line.text, "Ada pengganggu");
+});
+
+test("does not insert a space inside a word when text items nearly touch", () => {
+  const viewport = { width: 600, height: 800, convertToViewportPoint: (x, y) => [x, y] };
+  const items = [
+    { str: "peng", transform: [10,0,0,10,10,100], width: 20, height: 10 },
+    { str: "ganggu", transform: [10,0,0,10,30.2,100], width: 30, height: 10 }
+  ];
+  const [line] = groupTextItems(items, viewport, 1);
+  assert.equal(line.text, "pengganggu");
+});
+
+test("joins a soft-hyphen line break without leaving a space", () => {
+  const pages = [{ page:1, width:600, height:800, lines:[
+    line("p1-l1",1,"perkem\\u00ad",0.3,0.7,200),
+    line("p1-l2",1,"bangan teknologi",0.32,0.68,212)
+  ]}];
+  const result = buildDeconstruction(pages);
+  const clean = buildCleanText({...result,_pages:pages});
+  assert.ok(clean.includes("perkembangan teknologi"));
+});
+
+test("preserves Indonesian reduplication hyphens across wrapped lines", () => {
+  const pages = [{ page:1, width:600, height:800, lines:[
+    line("p1-l1",1,"orang-",0.3,0.7,200),
+    line("p1-l2",1,"orang Kristen",0.32,0.68,212)
+  ]}];
+  const result = buildDeconstruction(pages);
+  const clean = buildCleanText({...result,_pages:pages});
+  assert.ok(clean.includes("orang-orang Kristen"));
 });
