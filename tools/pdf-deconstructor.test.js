@@ -76,7 +76,7 @@ test("does not insert a space inside a word when text items nearly touch", () =>
 
 test("joins a soft-hyphen line break without leaving a space", () => {
   const pages = [{ page:1, width:600, height:800, lines:[
-    line("p1-l1",1,"perkem\\u00ad",0.3,0.7,200),
+    line("p1-l1",1,"perkem\u00ad",0.3,0.7,200),
     line("p1-l2",1,"bangan teknologi",0.32,0.68,212)
   ]}];
   const result = buildDeconstruction(pages);
