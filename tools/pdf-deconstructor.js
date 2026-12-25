@@ -1,16 +1,25 @@
-const HEADER_ZONE = 0.14;
-const FOOTER_ZONE = 0.14;
+const HEADER_ZONE = 0.19;
+const FOOTER_ZONE = 0.16;
 const MIN_REPEAT_RATIO = 0.18;
 
-const cleanKey = value => String(value || "")
+// Buang nomor halaman yang menempel di awal/akhir judul.
+// Contoh: "lxx Desain Jiwa" dan "Desain Jiwa lxxii"
+// akan dianggap punya pola judul yang sama.
+function removeEdgePageNumber(value) {
+  return String(value || "").trim()
+    .replace(/^(?:[ivxlcdm]{1,12}|\\d{1,4})\\s*[|:.-]?\\s+/i, "")
+    .replace(/\\s+[|:.-]?\\s*(?:[ivxlcdm]{1,12}|\\d{1,4})$/i, "")
+    .trim();
+}
+
+const cleanKey = value => removeEdgePageNumber(value)
   .toLocaleLowerCase("id")
   .normalize("NFKC")
-  .replace(/[0-9]+/g, "#")
-  .replace(/[ivxlcdm]+/g, match => match.length > 1 ? "#" : match)
-  .replace(/[^a-z#]+/g, " ")
+  .replace(/[^\\p{L}]+/gu, " ")
+  .replace(/\\s+/g, " ")
   .trim();
 
-const isPageNumber = value => /^(?:[ivxlcdm]{1,12}|\d{1,4}|[-–—]\s*\d{1,4}\s*[-–—])$/i.test(String(value || "").trim());
+const isPageNumber = value => /^(?:[ivxlcdm]{1,12}|\\d{1,4}|[-–—]\\s*\\d{1,4}\\s*[-–—])$/i.test(String(value || "").trim());
 
 export function groupTextItems(items, viewport, pageNumber) {
   const rows = [];
@@ -66,17 +75,21 @@ function detectRepeatedFurniture(pages) {
   for (const page of pages) {
     for (const line of page.lines) {
       const zone = line.topRatio <= HEADER_ZONE ? "header" : line.bottomRatio <= FOOTER_ZONE ? "footer" : "";
-      if (!zone || line.text.length > 140 || isPageNumber(line.text)) continue;
-      const key = zone + "|" + cleanKey(line.text);
+      if (!zone || line.text.length > 160 || isPageNumber(line.text)) continue;
+      const normalized = cleanKey(line.text);
+      // Abaikan baris yang hanya berisi nomor halaman setelah nomor dibuang.
+      if (normalized.length < 4) continue;
+      const key = zone + "|" + normalized;
       if (!occurrences.has(key)) occurrences.set(key, []);
       occurrences.get(key).push(line);
     }
   }
+
   const threshold = Math.max(2, Math.ceil(pages.length * MIN_REPEAT_RATIO));
   const repeated = [];
   for (const [key, lines] of occurrences) {
     const uniquePages = new Set(lines.map(line => line.page));
-    if (uniquePages.size >= threshold && cleanKey(lines[0].text).length >= 2) {
+    if (uniquePages.size >= threshold) {
       repeated.push({
         id: "repeat-" + repeated.length,
         type: key.split("|")[0],
@@ -86,7 +99,7 @@ function detectRepeatedFurniture(pages) {
         confidence: Math.min(0.99, 0.58 + uniquePages.size / pages.length * 0.4),
         lineIds: lines.map(line => line.id),
         selected: true,
-        reason: `Teks serupa muncul di area ${key.startsWith("header|") ? "atas" : "bawah"} pada ${uniquePages.size} halaman.`
+        reason: `Pola judul/nomor halaman yang sama muncul di area ${key.startsWith("header|") ? "atas" : "bawah"} pada ${uniquePages.size} halaman.`
       });
     }
   }
