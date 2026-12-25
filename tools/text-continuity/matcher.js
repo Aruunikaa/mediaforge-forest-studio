@@ -78,8 +78,20 @@ export function makePdfCandidates(pdf) {
   // cross one page boundary for matching, but the boundary remains explicit metadata.
   const flat = [];
   for (const page of pdf.pages || []) {
-    const lines = (page.lines || []).filter(Boolean);
-    lines.forEach((text, index) => flat.push({ page: page.page, line: index + 1, text }));
+    const streams = [
+      { mode: "normalized", lines: page.lines || [] },
+      { mode: "raw-visual-lines", lines: page.rawLines || [] }
+    ];
+    const seen = new Set();
+    for (const stream of streams) {
+      const lines = stream.lines.filter(Boolean);
+      const signature = lines.join("\\n");
+      if (!lines.length || seen.has(signature)) continue;
+      seen.add(signature);
+      lines.forEach((text, index) => flat.push({
+        page: page.page, line: index + 1, text, mode: stream.mode
+      }));
+    }
   }
   const addCandidate = (records, text, position) => {
     const key = compact(text);
@@ -94,7 +106,8 @@ export function makePdfCandidates(pdf) {
       spansPages: first.page !== last.page,
       text, key, grams: bigrams(text), length: key.length,
       tokens: [...new Set(tokenize(text).filter(t => !STOP.has(t)))],
-      position
+      position,
+      extractionMode: first.mode || "normalized"
     });
   };
   for (let start = 0; start < flat.length; start++) {
@@ -119,15 +132,25 @@ export function makePdfCandidates(pdf) {
         const currentLine = record.text.trimStart();
         const leftWord = previousLine.match(/([A-Za-zÀ-ÿ]{2,})[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/)?.[1] || "";
         const rightWord = currentLine.match(/^([A-Za-zÀ-ÿ]+)/)?.[1] || "";
-        const preservedSuffix = /^(?:Nya|Mu|Ku|nya|mu|ku)$/i.test(rightWord);
-        const repeatedWord = leftWord && rightWord &&
-          leftWord.toLocaleLowerCase("id") === rightWord.toLocaleLowerCase("id");
+        const lowerLeft = leftWord.toLocaleLowerCase("id");
+        const lowerRight = rightWord.toLocaleLowerCase("id");
+        const cliticSuffix = /^(?:nya|mu|ku)$/i.test(rightWord);
+        const reduplication = lowerRight === lowerLeft || lowerRight.startsWith(lowerLeft);
         if (/[-\u00ad\u2010\u2011\u2012\u2013\u2014]$/.test(previousLine) &&
-            /^[a-zà-öø-ÿ]/u.test(currentLine) && !preservedSuffix && !repeatedWord) {
-          // Remove only the hyphen at this exact line boundary.
+            /^[a-zà-öø-ÿ]/u.test(currentLine)) {
           const prefix = rawText.slice(0, rawText.length - record.text.length);
-          const dehyphenated = prefix.replace(/[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s*$/, "") + currentLine;
-          if (dehyphenated !== rawText) addCandidate(records, dehyphenated, position);
+          if (reduplication || cliticSuffix) {
+            // Preserve a lexical hyphen when a reduplicated stem or clitic is
+            // split visually across lines: teman- + temannya => teman-temannya.
+            const preserved = prefix + currentLine;
+            if (preserved !== rawText) addCandidate(records, preserved, position);
+          } else {
+            // Keep a second, dehyphenated hypothesis for actual line wrapping.
+            // The matcher, not a one-size-fits-all extractor rule, decides which
+            // hypothesis agrees with the EPUB and surrounding context.
+            const dehyphenated = prefix.replace(/[-\u00ad\u2010\u2011\u2012\u2013\u2014]\s*$/, "") + currentLine;
+            if (dehyphenated !== rawText) addCandidate(records, dehyphenated, position);
+          }
         }
       }
     }
