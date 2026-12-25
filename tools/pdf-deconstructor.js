@@ -128,12 +128,11 @@ function paragraphize(pages, removedIds) {
         if (index === 0) return line.text;
         const previousLine = current[index - 1].text;
         const softHyphen = /\u00ad$/.test(previousLine);
-        const repeatedWord = previousLine.match(/([^\s-]+)-$/)?.[1] || "";
-        const nextToken = line.text.match(/^([^\s]+)/)?.[1] || "";
+        const repeatedPrefix = previousLine.endsWith("-") ? previousLine.slice(0, -1) : "";
+        const isReduplication = Boolean(repeatedPrefix) &&
+          line.text.toLocaleLowerCase("id").startsWith(repeatedPrefix.toLocaleLowerCase("id") + " ");
         if (softHyphen) return joined.replace(/\u00ad$/, "") + line.text;
-        if (repeatedWord && nextToken && repeatedWord.toLocaleLowerCase("id") === nextToken.toLocaleLowerCase("id")) {
-          return joined + "-" + line.text;
-        }
+        if (isReduplication) return joined + "-" + line.text;
         if (/[-\u2010-\u2014]$/.test(previousLine)) {
           return joined.replace(/[-\u2010-\u2014]$/, "") + line.text;
         }
