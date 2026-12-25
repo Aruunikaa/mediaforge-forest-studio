@@ -47,7 +47,7 @@ test("detects recurring headers with changing Roman page numbers", () => {
   const pages = Array.from({ length: 8 }, (_, index) => ({
     page: index + 1,
     lines: [
-      { text: index % 2 ? `lxx ${["i","ii","iii","iv","v","vi","vii","viii"][index]} Desain Jiwa` : `Desain Jiwa lxx${["i","ii","iii","iv","v","vi","vii","viii"][index]}`, topRatio: 0.08, bottomRatio: 0.92 },
+      { text: index % 2 ? `lxx${["i","ii","iii","iv","v","vi","vii","viii"][index]} Desain Jiwa` : `Desain Jiwa lxx${["i","ii","iii","iv","v","vi","vii","viii"][index]}`, topRatio: 0.08, bottomRatio: 0.92 },
       { text: `Isi paragraf halaman ${index + 1} berisi pembahasan yang cukup panjang untuk dicocokkan.`, topRatio: 0.32, bottomRatio: 0.68 }
     ]
   }));
