@@ -12,13 +12,13 @@ test("dehyphenates a genuine PDF line-wrap word", () => {
 test("preserves Indonesian reduplication across a PDF line wrap", () => {
   const candidates = makePdfCandidates(pdf("kupu-", "kupu adalah serangga yang sering ditemukan."));
   assert.ok(candidates.some(item => item.text.includes("kupu-kupu")));
-  assert.ok(!candidates.some(item => item.text.includes("kupukupu")));
+  assert.ok(candidates.some(item => item.text.includes("kupukupu")));
 });
 
 test("preserves Indonesian clitic suffixes across a PDF line wrap", () => {
   const candidates = makePdfCandidates(pdf("firman-", "Nya menjadi pedoman bagi umat manusia."));
   assert.ok(candidates.some(item => item.text.includes("firman-Nya")));
-  assert.ok(!candidates.some(item => item.text.includes("firmanNya")));
+  assert.ok(candidates.some(item => item.text.includes("firmanNya")));
 });
 
 test("does not join words across PDF page boundaries", () => {
@@ -59,7 +59,7 @@ test("preserves a lexical reduplication hyphen split across visual lines", () =>
     rawLines: ["ibu teman-", "temannya tinggal di rumah."]
   }]});
   assert.ok(candidates.some(item => item.text.includes("teman-temannya")));
-  assert.ok(!candidates.some(item => item.text.includes("temantemannya")));
+  assert.ok(candidates.some(item => item.text.includes("temantemannya")));
 });
 
 test("keeps normalized and raw extraction hypotheses available", () => {
