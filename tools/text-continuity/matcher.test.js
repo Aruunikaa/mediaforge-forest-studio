@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makePdfCandidates, shouldPreserveEpubLexicalHyphen } from "./matcher.js";
+import { makePdfCandidates, matchPdfToEpub, shouldPreserveEpubLexicalHyphen } from "./matcher.js";
 
 const pdf = (...lines) => ({ pages: [{ page: 1, lines }] });
 
@@ -98,4 +98,24 @@ test("does not dehyphenate across page boundaries even in paragraph matching", (
     { page: 2, lines: ["kata berikutnya berada di halaman lain."] }
   ]});
   assert.ok(!candidates.some(item => item.text.includes("katakata")));
+});
+
+test("marks an exact EPUB paragraph as already correct regardless of fuzzy context score", async () => {
+  const paragraph = "Bersukacitalah senantiasa dalam Tuhan! Sekali lagi kukatakan: bersukacitalah!";
+  const result = await matchPdfToEpub(
+    pdf("Bersukacitalah senantiasa dalam Tuhan! Sekali lagi", "kukatakan: bersukacitalah!"),
+    { paragraphs: [{ id: "p1", text: paragraph }] }
+  );
+  assert.equal(result.results[0].status, "matched");
+  assert.equal(result.results[0].score, 1);
+  assert.equal(result.results[0].type, "Sudah cocok");
+  assert.equal(result.results[0].proposal, null);
+});
+
+test("does not treat a lexical hyphen difference as an exact paragraph match", async () => {
+  const result = await matchPdfToEpub(
+    pdf("Dalam mem- bentuk kecerdasan emosi."),
+    { paragraphs: [{ id: "p1", text: "Dalam membentuk kecerdasan emosi." }] }
+  );
+  assert.notEqual(result.results[0].type, "Sudah cocok");
 });
