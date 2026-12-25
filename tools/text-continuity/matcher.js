@@ -85,7 +85,7 @@ function lineJoinVariants(records, limit = 32) {
     const previous = records[i - 1].text.trim();
     const samePage = records[i - 1].page === records[i].page;
     const hasLineEndHyphen = /[-\u00ad\u2010-\u2015]$/.test(previous);
-    const cliticSuffix = /^(?:Nya|Mu|Ku)(?:[.,;:!?)]*)$/.test(next);
+    const cliticSuffix = /^(?:Nya|Mu|Ku)\b/.test(next);
     const splitHyphen = samePage && hasLineEndHyphen &&
       (/^[a-zà-öø-ÿ]/u.test(next) || cliticSuffix);
     if (!splitHyphen) {
