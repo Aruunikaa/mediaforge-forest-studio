@@ -501,6 +501,139 @@ const tutorialSlides=[
 ].filter(slide=>!['rotate','toc','epubqc'].includes(slide.id));
 let tutorialIndex=0;
 const tutorialModal=document.querySelector('#tutorialModal');
+function finishTutorial(){try{localStorage.setItem('mediaforge_tutorial_seen_v1','yes');}catch(e){} tutorialModal.hidden=true;}
+function renderTutorial(){
+ const slide=tutorialSlides[tutorialIndex];
+ document.querySelector('#tutorialTitle').textContent=slide.title;
+ document.querySelector('#tutorialCount').textContent=`${tutorialIndex+1} / ${tutorialSlides.length}`;
+ document.querySelector('#tutorialProgress').style.width=`${(tutorialIndex+1)/tutorialSlides.length*100}%`;
+ document.querySelector('#tutorialBody').innerHTML=`<div class="tutorial-kicker">${slide.kicker}</div><h3>${slide.title}</h3><p>${slide.intro}</p><ol class="tutorial-steps">${slide.steps.map(x=>`<li class="tutorial-step"><div><b>${x[0]}</b><span>${x[1]}</span></div></li>`).join('')}</ol><div class="tutorial-note">${slide.note}</div>`;
+ document.querySelector('#tutorialTabs').innerHTML=tutorialSlides.map((x,i)=>`<button class="tutorial-tab ${i===tutorialIndex?'active':''}" data-tutorial-index="${i}" aria-current="${i===tutorialIndex?'step':'false'}">${x.tab}</button>`).join('');
+ document.querySelectorAll('[data-tutorial-index]').forEach(b=>b.onclick=()=>{tutorialIndex=Number(b.dataset.tutorialIndex);renderTutorial();});
+ document.querySelector('#tutorialPrev').disabled=tutorialIndex===0;
+ document.querySelector('#tutorialNext').textContent=tutorialIndex===tutorialSlides.length-1?'Selesai':'Lanjut';
+ document.querySelector('#tutorialSkip').textContent=tutorialIndex===tutorialSlides.length-1?'Tutup':'Lewati';
+}
+function openTutorial(){tutorialIndex=0;tutorialModal.hidden=false;renderTutorial();document.querySelector('#tutorialNext').focus();}
+document.querySelector('#tutorialOpen').addEventListener('click',openTutorial);
+document.querySelector('#tutorialClose').addEventListener('click',finishTutorial);
+document.querySelector('#tutorialSkip').addEventListener('click',finishTutorial);
+document.querySelector('#tutorialPrev').addEventListener('click',()=>{if(tutorialIndex>0){tutorialIndex--;renderTutorial();}});
+document.querySelector('#tutorialNext').addEventListener('click',()=>{if(tutorialIndex<tutorialSlides.length-1){tutorialIndex++;renderTutorial();}else finishTutorial();});
+tutorialModal.addEventListener('click',e=>{if(e.target===tutorialModal)finishTutorial();});
+try{if(localStorage.getItem('mediaforge_tutorial_seen_v1')!=='yes')setTimeout(openTutorial,500);}catch(e){setTimeout(openTutorial,500);}
+
+let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#install').hidden=false;});$('#install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#install').hidden=true;};
+
+// PWA update lifecycle: version-aware worker URL plus a visible manual check.
+let swRegistration=null;
+let waitingWorker=null;
+let reloadStarted=false;
+const updateButton=document.querySelector('#update');
+
+function reloadAfterActivation(){
+  if(reloadStarted)return;
+  reloadStarted=true;
+  window.__mfUpdateReloading=true;
+  window.location.reload();
+}
+
+function announceUpdate(worker){
+  if(!worker)return;
+  waitingWorker=worker;
+  if(updateButton){
+    updateButton.hidden=false;
+    updateButton.textContent='Update ready · Reload';
+    updateButton.disabled=false;
+  }
+}
+
+async function checkForAppUpdate(){
+  if(!swRegistration || !navigator.onLine)return false;
+  try{ await swRegistration.update(); }catch(e){ console.warn('Update check failed',e); }
+  const waiting=swRegistration.waiting;
+  if(waiting && navigator.serviceWorker.controller){
+    announceUpdate(waiting);
+    return true;
+  }
+  return false;
+}
+
+async function registerVersionedWorker(){
+  const response=await fetch('./version.json',{cache:'no-store'});
+  if(!response.ok)throw new Error('Could not read app build metadata.');
+  const metadata=await response.json();
+  const build=String(metadata.build||metadata.version||'current').replace(/[^a-zA-Z0-9._-]/g,'');
+  const scriptUrl='./service-worker.js?build='+encodeURIComponent(build);
+  swRegistration=await navigator.serviceWorker.register(scriptUrl,{updateViaCache:'none'});
+  if(swRegistration.waiting && navigator.serviceWorker.controller)announceUpdate(swRegistration.waiting);
+
+  swRegistration.addEventListener('updatefound',()=>{
+    const installing=swRegistration.installing;
+    if(!installing)return;
+    installing.addEventListener('statechange',()=>{
+      if(installing.state==='installed' && navigator.serviceWorker.controller){
+        announceUpdate(swRegistration.waiting||installing);
+      }
+    });
+  });
+  await checkForAppUpdate();
+  return swRegistration;
+}
+
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('controllerchange',reloadAfterActivation);
+  window.addEventListener('load',async()=>{
+    try{
+      await registerVersionedWorker();
+      window.addEventListener('focus',checkForAppUpdate);
+      document.addEventListener('visibilitychange',()=>{
+        if(document.visibilityState==='visible')checkForAppUpdate();
+      });
+      window.addEventListener('online',checkForAppUpdate);
+      setInterval(checkForAppUpdate,5*60*1000);
+    }catch(e){console.warn('PWA registration/update check failed',e);}
+  });
+}
+
+if(updateButton){
+  updateButton.hidden=false;
+  updateButton.textContent='Check update';
+  updateButton.addEventListener('click',async()=>{
+    if(updateButton.disabled)return;
+    updateButton.disabled=true;
+    updateButton.textContent='Checking…';
+    try{
+      if(!swRegistration)swRegistration=await navigator.serviceWorker.getRegistration('./');
+      if(!swRegistration)await registerVersionedWorker();
+      const found=await checkForAppUpdate();
+      const target=(swRegistration&&swRegistration.waiting)||waitingWorker;
+      if(!target){
+        updateButton.disabled=false;
+        updateButton.textContent='Check update';
+        toast(found?'Update is being prepared.':'App is already up to date.');
+        return;
+      }
+      updateButton.textContent='Applying update…';
+      target.addEventListener('statechange',()=>{
+        if(target.state==='activated')reloadAfterActivation();
+      });
+      target.postMessage('SKIP_WAITING');
+      const activationCheck=()=>{
+        if(target.state==='activated')reloadAfterActivation();
+        else if(!reloadStarted)setTimeout(activationCheck,250);
+      };
+      setTimeout(activationCheck,250);
+    }catch(e){
+      console.error('Could not check/apply update',e);
+      updateButton.disabled=false;
+      updateButton.textContent='Check update';
+      toast('Update check failed. Check your connection.');
+    }
+  });
+}
+
+
 render.pdfcapture=async()=>{
  content.innerHTML=`<section class="panel">
  <div class="panel-head"><div><h2>PDF Table Capture</h2><p>Hanya menangkap tabel bergaris kotak yang memiliki teks selectable. Tabel gambar/scan dan teks biasa dilewati.</p></div></div>
