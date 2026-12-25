@@ -14,9 +14,8 @@ test("detects repeated running headers and footers without removing body text", 
     line(`p${page}-l3`,page,"lxxi",0.96,0.04,770)
   ]}));
   const result = buildDeconstruction(pages);
-  assert.equal(result.detections.length,2);
-  assert.equal(result.detections[0].type,"header");
-  assert.equal(result.detections[1].type,"footer");
+  assert.equal(result.detections.filter(item => item.type === "header").length,1);
+  assert.equal(result.detections.filter(item => item.type === "page-number").length,4);
   const clean = buildCleanText({...result,_pages:pages});
   assert.ok(!clean.includes("Desain Jiwa"));
   assert.ok(!clean.includes("lxxi"));
