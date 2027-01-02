@@ -229,9 +229,19 @@ async function loadPdfLines(file){
     line.items.push({x,width:Number(item.width)||0,text:item.str,font});
    }
    grouped.sort((a,b)=>b.y-a.y);
+   const fontSizes=grouped.flatMap(row=>row.items.map(item=>item.font)).filter(Number.isFinite).sort((a,b)=>a-b);
+   const bodyFont=fontSizes.length?fontSizes[Math.floor(fontSizes.length/2)]:10;
    const pageLines=grouped.map(row=>{
-    row.items.sort((a,b)=>a.x-b.x);let text='',previous=null;
-    for(const item of row.items){
+    row.items.sort((a,b)=>a.x-b.x);
+    // Large initial capitals are often positioned on the following visual line.
+    // Keep them out of that line and attach them to the preceding text fragment.
+    const dropcap=row.items.find(item=>{
+     const value=String(item.text||'').trim();
+     return /^[A-Z]$/.test(value)&&item.font>=bodyFont*1.65;
+    });
+    const items=row.items.filter(item=>item!==dropcap);
+    let text='',previous=null;
+    for(const item of items){
      const value=item.text.replace(/\\s+/g,' ').trim();if(!value)continue;
      if(previous){
       const gap=item.x-(previous.x+previous.width),font=Math.max(1,Math.min(item.font,previous.font));
@@ -241,8 +251,16 @@ async function loadPdfLines(file){
      }
      text+=value;previous=item;
     }
-    return {text:text.trim(),x:row.items[0]?.x??0,font:row.font};
-   }).filter(row=>row.text);
+    return {text:text.trim(),x:items[0]?.x??row.items[0]?.x??0,font:items[0]?.font??row.font,y:row.y,dropcap:dropcap?String(dropcap.text).trim():''};
+   }).filter(row=>row.text||row.dropcap);
+   for(let i=1;i<pageLines.length;i++){
+    const current=pageLines[i],previous=pageLines[i-1];
+    if(current.dropcap&&previous.text&&previous.x>current.x+5&&Math.abs(previous.y-current.y)<=Math.max(18,current.font*1.5)){
+     previous.text=current.dropcap+previous.text;
+     current.dropcap='';
+    }
+   }
+   for(let i=pageLines.length-1;i>=0;i--)if(!pageLines[i].text)pageLines.splice(i,1);
    if(pageLines.length){
     const gaps=[];for(let i=1;i<grouped.length;i++){const gap=grouped[i-1].y-grouped[i].y;if(gap>0)gaps.push(gap);}
     const sorted=[...gaps].sort((a,b)=>a-b),typical=sorted.length?sorted[Math.floor(sorted.length/2)]:0;
