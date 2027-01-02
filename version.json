@@ -1,7 +1,8 @@
 {
   "version": "0.9.0",
-  "build": "2026-12-25-remove-unused-tools-v1",
+  "build": "2027-01-02-poetry-paragraph-structure-repair-v1",
   "notes": [
+    "Poetry Line Restorer now detects conservative PDF paragraph boundaries and proposes paragraph splits in EPUB alongside visual line-break restoration; original source remains unchanged and output is a new EPUB.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker from navigation, dashboard, and tutorial.",
     "PWA update detection: register service worker with the current build identifier, bypass HTTP cache for worker updates, and expose a manual Check update control.",
     "Text Continuity protects correct EPUB reduplication hyphens (e.g. teman-temannya) when PDF text extraction omits the hyphen.",
@@ -37,13 +38,14 @@
   ],
   "features": {
     "smart_regex": "local-basic",
-    "poetry_line_restorer": "local-pdfjs",
+    "poetry_line_restorer": "local-pdfjs-line-and-paragraph-structure-repair",
     "cmyk_to_rgb": "browser-canvas-basic",
     "footnote_manager": "local-scan-and-export",
     "pdf_table_capture": "vector-grid-detection-manual-bounds-high-resolution-canvas-crop",
     "text_continuity_repair": "simple-pdf-reference-epub-correction-review-source-preserving"
   },
   "release_notes": [
+    "Poetry Line Restorer paragraph structure repair: use PDF text positions, line spacing and indentation to detect likely paragraph starts and split merged EPUB paragraphs while preserving cloned paragraph attributes; line-wrap breaks remain separate <br> operations.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker from the app interface.",
     "PWA update detection now uses version.json build metadata and a versioned service worker URL; users can manually check for updates without hard refresh.",
     "Preserve correct Indonesian reduplication in EPUB when PDF extraction drops its lexical hyphen; do not replace a correct EPUB form with an incorrect PDF form.",
