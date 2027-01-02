@@ -206,6 +206,7 @@ content.innerHTML=`<section class="panel"><h2>Restore poem line breaks</h2><p cl
 <label class="field"><span>Original PDF</span><input class="input" type="file" id="pdf" accept=".pdf,application/pdf"></label>
 <label class="field"><span>Converted EPUB</span><input class="input" type="file" id="epub" accept=".epub,application/epub+zip"></label>
 <label class="field"><span>Paragraph class filter (required)</span><input class="input" id="classes" placeholder="calibre5, calibre23, calibre25"><small class="hint">Wajib diisi. Pisahkan beberapa class dengan koma atau spasi. Hanya paragraf dengan salah satu class ini yang akan diproses.</small></label>
+<label class="check" style="margin:10px 0"><input type="checkbox" id="restorePoetryLineBreaks"> Also restore PDF line breaks (enable only for poetry/verse, not prose)</label>
 <div class="row"><button class="btn" id="analyzePoetry">Analyze alignment</button><button class="btn primary" id="restorePoetry" disabled>Create corrected EPUB</button></div>
 <div id="poetryStats" class="hint" style="margin-top:12px"></div><div id="poetrySamples"></div><p class="hint" id="poetryStatus"></p></section>`;
 let report=null;
@@ -386,7 +387,7 @@ $('#analyzePoetry').onclick=async()=>{
  try{
   report=await analyze();
   const splitCount=report.reports.reduce((sum,r)=>sum+(r.paragraphPositions||[]).length,0);
-  $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Line breaks: ${report.totalBreaks} · Paragraph split proposals: ${splitCount} · Class filter: ${report.classes.join(', ')}`;
+  $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Available PDF line breaks: ${report.totalBreaks} (optional) · Paragraph split proposals: ${splitCount} · Class filter: ${report.classes.join(', ')}`;
   $('#poetrySamples').innerHTML=report.reports.slice(0,30).map(r=>`<div class="metric" style="margin:7px 0"><b>${esc(r.document)}</b><small>${r.positions.length} line breaks · ${(r.paragraphPositions||[]).length} paragraph split(s)</small></div>`).join('')||'<p class="hint">No matching paragraphs found. Check the PDF/EPUB pair and paragraph class.</p>';
   $('#restorePoetry').disabled=!report.reports.length;
   $('#poetryStatus').textContent=report.reports.length?'Review the match count, then create a new EPUB.':'No changes will be made.';
@@ -408,7 +409,7 @@ $('#restorePoetry').onclick=async()=>{
        const raw=new TextDecoder('utf-8').decode(data),doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
        if(doc.querySelector('parsererror'))throw Error('Cannot safely parse '+name);
        const paragraphs=[...doc.getElementsByTagNameNS('*','p')].filter(p=>classMatch(p,report.classes));
-       for(const r of byDoc.get(name)){const p=paragraphs[r.index];if(!p)throw Error('Paragraph index changed; analyze again.');insertBreaks(p,r.positions);splitParagraphAtOffsets(p,r.paragraphPositions||[]);}
+       for(const r of byDoc.get(name)){const p=paragraphs[r.index];if(!p)throw Error('Paragraph index changed; analyze again.');if($('#restorePoetryLineBreaks').checked)insertBreaks(p,r.positions);splitParagraphAtOffsets(p,r.paragraphPositions||[]);}
        data=new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));
      }
      output.file(name,data,{createFolders:false,compression:'DEFLATE'});
