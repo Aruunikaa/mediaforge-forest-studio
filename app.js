@@ -279,31 +279,36 @@ function textNodes(el){
 }
 function insertBreaks(el,positions){
  for(const pos of [...new Set(positions)].sort((a,b)=>b-a)){
-   const {nodes}=textNodes(el);
-   const entry=[...nodes].reverse().find(n=>n.start<=pos&&pos<=n.start+n.value.length);
-   if(!entry)continue;
-   const cut=pos-entry.start,value=entry.node.nodeValue||'';
-   if(cut<=0||cut>=value.length)continue;
-   const left=value.slice(0,cut),right=value.slice(cut);
-   entry.node.nodeValue=left;
-   const br=el.ownerDocument.createElementNS(el.namespaceURI||'http://www.w3.org/1999/xhtml','br');
-   const tail=el.ownerDocument.createTextNode(right);
-   entry.node.parentNode.insertBefore(br,entry.node.nextSibling);
-   br.parentNode.insertBefore(tail,br.nextSibling);
+  const {nodes}=textNodes(el);
+  const entry=[...nodes].reverse().find(n=>n.start<=pos&&pos<=n.start+n.value.length);
+  if(!entry)continue;
+  const cut=pos-entry.start,value=entry.node.nodeValue||'';
+  if(cut<=0||cut>=value.length)continue;
+  const left=value.slice(0,cut),right=value.slice(cut);
+  entry.node.nodeValue=left;
+  const br=el.ownerDocument.createElementNS(el.namespaceURI||'http://www.w3.org/1999/xhtml','br');
+  const tail=el.ownerDocument.createTextNode(right);
+  entry.node.parentNode.insertBefore(br,entry.node.nextSibling);
+  br.parentNode.insertBefore(tail,br.nextSibling);
  }
+}
 function splitParagraphAtOffsets(el,positions){
  let splitCount=0;
  for(const pos of [...new Set(positions||[])].sort((a,b)=>b-a)){
   const mapped=textNodes(el),entry=mapped.nodes.find(n=>n.start<pos&&pos<n.start+n.value.length);
   if(!entry||!el.parentNode)continue;
   const range=el.ownerDocument.createRange();
-  range.setStart(entry.node,pos-entry.start);range.setEnd(el,el.childNodes.length);
-  const tail=range.extractContents();if(!tail.textContent.trim())continue;
-  const next=el.cloneNode(false);next.removeAttribute('id');next.appendChild(tail);
-  el.parentNode.insertBefore(next,el.nextSibling);splitCount++;
+  range.setStart(entry.node,pos-entry.start);
+  range.setEnd(el,el.childNodes.length);
+  const tail=range.extractContents();
+  if(!tail.textContent.trim())continue;
+  const next=el.cloneNode(false);
+  next.removeAttribute('id');
+  next.appendChild(tail);
+  el.parentNode.insertBefore(next,el.nextSibling);
+  splitCount++;
  }
  return splitCount;
-}
 }
 async function analyze(){
  const pdfFile=$('#pdf').files[0],epubFile=$('#epub').files[0],wanted=parseClasses($('#classes').value);
