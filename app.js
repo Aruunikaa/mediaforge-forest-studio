@@ -216,30 +216,58 @@ const classMatch=(el,wanted)=>!wanted.length||((el.getAttribute('class')||'').sp
 async function loadPdfLines(file){
  const pdfjs=await import('./vendor/pdfjs/pdf.mjs');
  pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',document.baseURI).href;
- const data=await file.arrayBuffer();
- const loadingTask=pdfjs.getDocument({data:new Uint8Array(data)});
- const pdf=await loadingTask.promise;
- let lines=[];
- for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+ const loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
+ const pdf=await loadingTask.promise,pages=[],paragraphRawStarts=[];
+ try{
+  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
    const page=await pdf.getPage(pageNo),tc=await page.getTextContent();
-   let line='';
-   for(const item of tc.items){
-     if(!('str' in item))continue;
-     line+=item.str||'';
-     if(item.hasEOL){if(line.trim())lines.push(line.trim());line='';}
+   const items=tc.items.filter(item=>typeof item.str==='string'&&item.str.trim()),grouped=[];
+   for(const item of items){
+    const tr=item.transform||[1,0,0,1,0,0],x=Number(tr[4])||0,y=Number(tr[5])||0,font=Math.max(1,Math.hypot(tr[2]||0,tr[3]||0));
+    let line=grouped.find(row=>Math.abs(row.y-y)<=Math.max(2,Math.min(5,font*.28)));
+    if(!line){line={y,items:[],font};grouped.push(line);}
+    line.items.push({x,width:Number(item.width)||0,text:item.str,font});
    }
-   if(line.trim())lines.push(line.trim());
- }
- if(!lines.length)throw Error('PDF tidak mengandung teks yang bisa diekstrak. Jika PDF berupa hasil scan gambar, OCR diperlukan dan belum tersedia.');
- let raw='',rawBreaks=[];
- for(const line of lines){if(raw)raw+=' ';raw+=line;rawBreaks.push(raw.length);}
- const mapped=normMap(raw),breaks=[];
- for(const rawPos of rawBreaks.slice(0,-1)){
-   let j=rawPos;while(j<raw.length&&!/[a-z0-9]/i.test(raw[j]))j++;
-   if(j<raw.length){let lo=0,hi=mapped.offsets.length;while(lo<hi){const mid=(lo+hi)>>1;if(mapped.offsets[mid]<j)lo=mid+1;else hi=mid;}breaks.push(lo);}
- }
- await loadingTask.destroy();
- return {norm:mapped.norm,breaks};
+   grouped.sort((a,b)=>b.y-a.y);
+   const pageLines=grouped.map(row=>{
+    row.items.sort((a,b)=>a.x-b.x);let text='',previous=null;
+    for(const item of row.items){
+     const value=item.text.replace(/\\s+/g,' ').trim();if(!value)continue;
+     if(previous){
+      const gap=item.x-(previous.x+previous.width),font=Math.max(1,Math.min(item.font,previous.font));
+      const threshold=Math.max(.15,Math.min(1.25,font*.075));
+      const lexical=/[A-Za-z0-9À-ÖØ-öø-ÿ]$/.test(text)&&/^[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(value);
+      if(!/\\s$/.test(text)&&!/^\\s/.test(item.text)&&!/-$/.test(text)&&(gap>threshold||(lexical&&gap>=-font*.12)))text+=' ';
+     }
+     text+=value;previous=item;
+    }
+    return {text:text.trim(),x:row.items[0]?.x??0,font:row.font};
+   }).filter(row=>row.text);
+   if(pageLines.length){
+    const gaps=[];for(let i=1;i<grouped.length;i++){const gap=grouped[i-1].y-grouped[i].y;if(gap>0)gaps.push(gap);}
+    const sorted=[...gaps].sort((a,b)=>a-b),typical=sorted.length?sorted[Math.floor(sorted.length/2)]:0;
+    const lefts=pageLines.map(line=>line.x).sort((a,b)=>a-b),left=lefts[Math.floor((lefts.length-1)*.2)]??0;
+    for(let i=1;i<pageLines.length;i++){
+     const gap=grouped[i-1].y-grouped[i].y,cur=pageLines[i],prev=pageLines[i-1];
+     const paragraphGap=typical>0&&gap>Math.max(typical*1.55,typical+3);
+     const indented=cur.x-left>Math.max(8,cur.font*1.15)&&/[.!?…][”’"')\\]]?$/.test(prev.text);
+     if(paragraphGap||indented)paragraphRawStarts.push({page:pageNo,line:i});
+    }
+   }
+   pages.push(pageLines);page.cleanup();
+  }
+  if(!pages.some(page=>page.length))throw Error('PDF tidak mengandung teks yang bisa diekstrak. Jika PDF berupa hasil scan gambar, OCR diperlukan dan belum tersedia.');
+  let raw='',rawBreaks=[],paragraphOffsets=[];
+  for(let p=0;p<pages.length;p++)for(let i=0;i<pages[p].length;i++){
+   if(raw)raw+=' ';
+   if(paragraphRawStarts.some(x=>x.page===p+1&&x.line===i))paragraphOffsets.push(raw.length);
+   raw+=pages[p][i].text;rawBreaks.push(raw.length);
+  }
+  const mapped=normMap(raw),toNorm=rawPos=>{
+   let lo=0,hi=mapped.offsets.length;while(lo<hi){const mid=(lo+hi)>>1;if(mapped.offsets[mid]<rawPos)lo=mid+1;else hi=mid;}return lo;
+  };
+  return {norm:mapped.norm,breaks:rawBreaks.slice(0,-1).map(toNorm),paragraphStarts:paragraphOffsets.map(toNorm).filter(x=>x>0&&x<mapped.norm.length)};
+ }finally{try{await loadingTask.destroy();}catch(_){}}
 }
 function textNodes(el){
  const nodes=[];let offset=0;
@@ -263,6 +291,19 @@ function insertBreaks(el,positions){
    entry.node.parentNode.insertBefore(br,entry.node.nextSibling);
    br.parentNode.insertBefore(tail,br.nextSibling);
  }
+function splitParagraphAtOffsets(el,positions){
+ let splitCount=0;
+ for(const pos of [...new Set(positions||[])].sort((a,b)=>b-a)){
+  const mapped=textNodes(el),entry=mapped.nodes.find(n=>n.start<pos&&pos<n.start+n.value.length);
+  if(!entry||!el.parentNode)continue;
+  const range=el.ownerDocument.createRange();
+  range.setStart(entry.node,pos-entry.start);range.setEnd(el,el.childNodes.length);
+  const tail=range.extractContents();if(!tail.textContent.trim())continue;
+  const next=el.cloneNode(false);next.removeAttribute('id');next.appendChild(tail);
+  el.parentNode.insertBefore(next,el.nextSibling);splitCount++;
+ }
+ return splitCount;
+}
 }
 async function analyze(){
  const pdfFile=$('#pdf').files[0],epubFile=$('#epub').files[0],wanted=parseClasses($('#classes').value);
@@ -305,18 +346,18 @@ async function analyze(){
      const end=at+nm.norm.length;
      const rel=pdf.breaks.filter(b=>at<b&&b<end);
      const positions=rel.map(x=>nm.offsets[x-at]).filter(x=>Number.isInteger(x)&&x>0&&x<mapped.text.length&&/[a-z0-9]/i.test(mapped.text[x]));
-     if(positions.length){reports.push({document:name,index:thisIndex,positions:[...new Set(positions)]});matched++;totalBreaks+=new Set(positions).size;}
+     const paragraphRel=(pdf.paragraphStarts||[]).filter(b=>at<b&&b<end);
+     const paragraphPositions=paragraphRel.map(x=>nm.offsets[x-at]).filter(x=>Number.isInteger(x)&&x>0&&x<mapped.text.length&&/[a-z0-9]/i.test(mapped.text[x]));
+     if(positions.length||paragraphPositions.length){reports.push({document:name,index:thisIndex,positions:[...new Set(positions)],paragraphPositions:[...new Set(paragraphPositions)]});matched++;totalBreaks+=new Set(positions).size;}
      cursor=end;
    }
  }
  return {zip,epubFile,reports,matched,totalBreaks,classes:wanted};
 }
 $('#analyzePoetry').onclick=async()=>{
- $('#analyzePoetry').disabled=true;$('#poetryStatus').textContent='Reading PDF and analyzing EPUB locally...';$('#poetryStats').textContent='';$('#poetrySamples').textContent='';$('#restorePoetry').disabled=true;
- try{
-   report=await analyze();
-   $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Estimated line breaks: ${report.totalBreaks} · Class filter: ${report.classes.join(', ')}`;
-   $('#poetrySamples').innerHTML=report.reports.slice(0,30).map(r=>`<div class="metric" style="margin:7px 0"><b>${esc(r.document)}</b><small>${r.positions.length} line breaks</small></div>`).join('')||'<p class="hint">No matching paragraphs found. Check the PDF/EPUB pair and paragraph class.</p>';
+ $('#analyzePoetry').disabled=true;$('#poetryStatus').textContent='Reading PDF and analyzing EPUB locally...';const splitCount=report.reports.reduce((sum,r)=>sum+(r.paragraphPositions||[]).length,0);
+    $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Line breaks: ${report.totalBreaks} · Paragraph split proposals: ${splitCount} · Class filter: ${report.classes.join(', ')}`;
+    $('#poetrySamples').innerHTML=report.reports.slice(0,30).map(r=>`<div class="metric" style="margin:7px 0"><b>${esc(r.document)}</b><small>${r.positions.length} line breaks · ${(r.paragraphPositions||[]).length} paragraph split(s)</small></div>`).join('')||'<p class="hint">No matching paragraphs found. Check the PDF/EPUB pair and paragraph class.</p>';
    $('#restorePoetry').disabled=!report.reports.length;
    $('#poetryStatus').textContent=report.reports.length?'Review the match count, then create a new EPUB.':'No changes will be made.';
  }catch(e){report=null;toast('Analysis failed: '+e.message);$('#poetryStatus').textContent=e.message;console.error(e);}
@@ -336,7 +377,7 @@ $('#restorePoetry').onclick=async()=>{
        const raw=new TextDecoder('utf-8').decode(data),doc=new DOMParser().parseFromString(raw,'application/xhtml+xml');
        if(doc.querySelector('parsererror'))throw Error('Cannot safely parse '+name);
        const paragraphs=[...doc.getElementsByTagNameNS('*','p')].filter(p=>classMatch(p,report.classes));
-       for(const r of byDoc.get(name)){const p=paragraphs[r.index];if(!p)throw Error('Paragraph index changed; analyze again.');insertBreaks(p,r.positions);}
+       for(const r of byDoc.get(name)){const p=paragraphs[r.index];if(!p)throw Error('Paragraph index changed; analyze again.');insertBreaks(p,r.positions);splitParagraphAtOffsets(p,r.paragraphPositions||[]);}
        data=new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc));
      }
      output.file(name,data,{createFolders:false,compression:'DEFLATE'});
