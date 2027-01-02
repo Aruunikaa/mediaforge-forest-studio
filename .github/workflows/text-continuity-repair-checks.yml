@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - feature/text-continuity-inline-markup-repair
+      - feature/poetry-paragraph-structure-repair
 
 permissions:
   contents: read
