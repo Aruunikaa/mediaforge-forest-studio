@@ -1,9 +1,10 @@
 {
   "version": "0.9.0",
-  "build": "2027-01-02-poetry-paragraph-structure-repair-v2",
+  "build": "2027-01-02-poetry-paragraph-structure-repair-v3",
   "notes": [
     "Poetry Line Restorer now detects conservative PDF paragraph boundaries and proposes paragraph splits in EPUB alongside visual line-break restoration; original source remains unchanged and output is a new EPUB.",
     "Poetry Line Restorer now reattaches oversized PDF drop-cap letters to the correct preceding text line before PDF/EPUB alignment, preventing false no-match results for paragraphs beginning with decorative capitals.",
+    "Separate paragraph splitting from optional PDF line-break restoration; line breaks are no longer inserted into prose unless the user explicitly enables the poetry-only option.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker from navigation, dashboard, and tutorial.",
     "PWA update detection: register service worker with the current build identifier, bypass HTTP cache for worker updates, and expose a manual Check update control.",
     "Text Continuity protects correct EPUB reduplication hyphens (e.g. teman-temannya) when PDF text extraction omits the hyphen.",
@@ -48,6 +49,7 @@
   "release_notes": [
     "Poetry Line Restorer paragraph structure repair: use PDF text positions, line spacing and indentation to detect likely paragraph starts and split merged EPUB paragraphs while preserving cloned paragraph attributes; line-wrap breaks remain separate <br> operations.",
     "Handle oversized drop-cap initials in PDF extraction by moving the detached capital to the correct preceding text fragment before alignment.",
+    "Paragraph structure repair is independent from poem line-break restoration; the latter is opt-in to avoid inserting hard breaks into prose.",
     "Removed unused Image Rotator, TOC Manager, and EPUB QC Checker from the app interface.",
     "PWA update detection now uses version.json build metadata and a versioned service worker URL; users can manually check for updates without hard refresh.",
     "Preserve correct Indonesian reduplication in EPUB when PDF extraction drops its lexical hyphen; do not replace a correct EPUB form with an incorrect PDF form.",
