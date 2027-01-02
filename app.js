@@ -251,11 +251,11 @@ async function loadPdfLines(file){
      }
      text+=value;previous=item;
     }
-    return {text:text.trim(),x:items[0]?.x??row.items[0]?.x??0,font:items[0]?.font??row.font,y:row.y,dropcap:dropcap?String(dropcap.text).trim():''};
+    return {text:text.trim(),x:items[0]?.x??row.items[0]?.x??0,font:items[0]?.font??row.font,y:row.y,dropcap:dropcap?String(dropcap.text).trim():'',dropcapX:dropcap?.x??null};
    }).filter(row=>row.text||row.dropcap);
    for(let i=1;i<pageLines.length;i++){
     const current=pageLines[i],previous=pageLines[i-1];
-    if(current.dropcap&&previous.text&&previous.x>current.x+5&&Math.abs(previous.y-current.y)<=Math.max(18,current.font*1.5)){
+    if(current.dropcap&&previous.text&&previous.x>current.dropcapX+5&&Math.abs(previous.y-current.y)<=Math.max(18,current.font*1.5)){
      previous.text=current.dropcap+previous.text;
      current.dropcap='';
     }
