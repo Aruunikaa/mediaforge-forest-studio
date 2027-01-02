@@ -360,13 +360,21 @@ async function analyze(){
  return {zip,epubFile,reports,matched,totalBreaks,classes:wanted};
 }
 $('#analyzePoetry').onclick=async()=>{
- $('#analyzePoetry').disabled=true;$('#poetryStatus').textContent='Reading PDF and analyzing EPUB locally...';const splitCount=report.reports.reduce((sum,r)=>sum+(r.paragraphPositions||[]).length,0);
-    $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Line breaks: ${report.totalBreaks} · Paragraph split proposals: ${splitCount} · Class filter: ${report.classes.join(', ')}`;
-    $('#poetrySamples').innerHTML=report.reports.slice(0,30).map(r=>`<div class="metric" style="margin:7px 0"><b>${esc(r.document)}</b><small>${r.positions.length} line breaks · ${(r.paragraphPositions||[]).length} paragraph split(s)</small></div>`).join('')||'<p class="hint">No matching paragraphs found. Check the PDF/EPUB pair and paragraph class.</p>';
-   $('#restorePoetry').disabled=!report.reports.length;
-   $('#poetryStatus').textContent=report.reports.length?'Review the match count, then create a new EPUB.':'No changes will be made.';
- }catch(e){report=null;toast('Analysis failed: '+e.message);$('#poetryStatus').textContent=e.message;console.error(e);}
- finally{$('#analyzePoetry').disabled=false;}
+ $('#analyzePoetry').disabled=true;
+ $('#poetryStatus').textContent='Reading PDF and analyzing EPUB locally...';
+ $('#poetryStats').textContent='';
+ $('#poetrySamples').textContent='';
+ $('#restorePoetry').disabled=true;
+ try{
+  report=await analyze();
+  const splitCount=report.reports.reduce((sum,r)=>sum+(r.paragraphPositions||[]).length,0);
+  $('#poetryStats').textContent=`Matched paragraphs: ${report.matched} · Line breaks: ${report.totalBreaks} · Paragraph split proposals: ${splitCount} · Class filter: ${report.classes.join(', ')}`;
+  $('#poetrySamples').innerHTML=report.reports.slice(0,30).map(r=>`<div class="metric" style="margin:7px 0"><b>${esc(r.document)}</b><small>${r.positions.length} line breaks · ${(r.paragraphPositions||[]).length} paragraph split(s)</small></div>`).join('')||'<p class="hint">No matching paragraphs found. Check the PDF/EPUB pair and paragraph class.</p>';
+  $('#restorePoetry').disabled=!report.reports.length;
+  $('#poetryStatus').textContent=report.reports.length?'Review the match count, then create a new EPUB.':'No changes will be made.';
+ }catch(e){
+  report=null;toast('Analysis failed: '+e.message);$('#poetryStatus').textContent=e.message;console.error(e);
+ }finally{$('#analyzePoetry').disabled=false;}
 };
 $('#restorePoetry').onclick=async()=>{
  try{
